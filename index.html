@@ -1,0 +1,3243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vrtti: Attachments UI Proposal (Phone and Desktop)</title>
+<style>
+/* Matches app/app.css (Sublime Text 4 Mariana + Default Dark chrome) and Yap
+   gallery/voice geometry so every screen feels like the real vrtti app. */
+:root {
+  --st-background:       #303841;
+  --st-foreground:       #D8DEE9;
+  --st-caret:            #F9AE58;
+  --st-selection:        rgba(89, 102, 115, 0.7);
+  --st-selection-border: #647382;
+  --st-gutter-fg:        #647382;
+  --st-hint-fg:          #8D99A6;
+  --st-ui-bg:            #2E3238;
+  --st-sidebar-bg:       #22262A;
+  --st-sidebar-selected: #393F46;
+  --st-sidebar-label:    #CCCCCC;
+  --st-sidebar-heading:  #E6E6E6;
+  --st-text-fg:          #D9D9D9;
+  --st-danger:           #EC5F67;
+  --st-danger-bg:        rgba(236, 95, 103, 0.14);
+  --st-danger-border:    rgba(236, 95, 103, 0.55);
+  --st-ok:               #99C794;
+  --st-blue:             #6699CC;
+  --st-purple:           #C695C6;
+  --st-teal:             #5FB4B4;
+  --st-mono:             Consolas, Menlo, "DejaVu Sans Mono", "Cascadia Mono", monospace;
+  --st-sans:             system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --ui-xs:   11px;
+  --ui-sm:   12px;
+  --ui-md:   13px;
+  --ui-base: 14px;
+  --ui-lg:   18px;
+  --tap:     44px;
+  --fab:     56px;
+  --fab-gap: 16px;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #171A1E;
+  color: var(--st-text-fg);
+  font-family: var(--st-mono);
+  font-size: var(--ui-base);
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+/* ---- Proposal Review Bar (outer chrome) --------------------------------- */
+.review-bar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 9px 16px;
+  background: #14171B;
+  border-bottom: 1px solid #2C333B;
+  font-family: var(--st-sans);
+  font-size: 12px;
+}
+
+.review-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  color: var(--st-sidebar-heading);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.review-badge {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: rgba(249, 174, 88, 0.16);
+  color: var(--st-caret);
+  font-weight: 600;
+}
+
+.review-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.review-group[hidden] { display: none; }
+
+.review-label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #7E8B98;
+}
+
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  background: #202429;
+  border: 1px solid #353D47;
+  border-radius: 5px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg button {
+  border: 0;
+  background: transparent;
+  color: #9AA6B2;
+  font-family: var(--st-sans);
+  font-size: 12px;
+  padding: 4px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.seg button:hover { color: var(--st-sidebar-heading); }
+
+.seg button[aria-pressed="true"] {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  box-shadow: inset 0 -2px 0 0 var(--st-caret);
+}
+
+/* ---- Stage & Device Frames ---------------------------------------------- */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  padding: 16px;
+  overflow: hidden;
+  gap: 18px;
+}
+
+.stage.scroll-doc {
+  overflow-y: auto;
+  display: block;
+}
+
+.frame-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+}
+
+.frame {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  background: var(--st-background);
+  border: 1px solid #3A424C;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.frame.phone-frame {
+  max-width: 392px;
+  max-height: 812px;
+  border-radius: 28px;
+  border: 6px solid #262B31;
+}
+
+.frame.desktop-frame {
+  max-width: 1180px;
+}
+
+.phone-status-strip {
+  flex: 0 0 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: var(--st-sidebar-bg);
+  color: #8D99A6;
+  font-family: var(--st-sans);
+  font-size: 11px;
+  font-weight: 600;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.phone-status-strip.in-note {
+  background: var(--st-background);
+}
+
+/* Side callout card next to phone frame on wide screens */
+.side-notes {
+  flex: 0 0 310px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-self: center;
+  font-family: var(--st-sans);
+}
+
+@media (max-width: 860px) {
+  .side-notes { display: none; }
+}
+
+.note-card {
+  background: #202429;
+  border: 1px solid #323942;
+  border-left: 3px solid var(--accent, var(--st-caret));
+  border-radius: 6px;
+  padding: 11px 13px;
+}
+
+.note-card h3 {
+  margin: 0 0 5px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--st-sidebar-heading);
+}
+
+.note-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #AEB8C4;
+}
+
+.note-card p + p {
+  margin-top: 6px;
+}
+
+.kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: #2D333B;
+  border: 1px solid #434C57;
+  font-family: var(--st-mono);
+  font-size: 11px;
+  color: #D8DEE9;
+}
+
+/* ---- Shared App Shell (Desktop + Phone) --------------------------------- */
+.vrtti-app {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--st-background);
+}
+
+/* ---- Sidebar (Desktop + Phone Full-Screen List) ------------------------- */
+.vrtti-sidebar {
+  width: 268px;
+  flex: 0 0 268px;
+  display: flex;
+  flex-direction: column;
+  background: var(--st-sidebar-bg);
+  border-right: 1px solid #1B1E22;
+  min-height: 0;
+  user-select: none;
+}
+
+.phone-frame .vrtti-sidebar {
+  width: 100%;
+  flex: 1;
+  border-right: 0;
+}
+
+.sidebar-top {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+  margin: 8px 8px 6px;
+}
+
+.btn-hamburger {
+  flex: 0 0 32px;
+  height: 44px;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--st-sidebar-label);
+  font-size: 16px;
+  cursor: pointer;
+  opacity: 0.65;
+}
+
+.btn-hamburger:hover {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  opacity: 1;
+}
+
+.btn-new-main,
+.btn-new-local,
+.btn-top-attach {
+  height: 44px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--st-ui-bg);
+  color: var(--st-sidebar-label);
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.btn-new-main:hover,
+.btn-new-local:hover,
+.btn-top-attach:hover {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+}
+
+.btn-new-main {
+  flex: 2;
+  box-shadow: inset 0 0 0 1px rgba(249, 174, 88, 0.58);
+}
+
+.btn-new-local {
+  flex: 1;
+  min-width: 42px;
+}
+
+.btn-top-attach {
+  flex: 0 0 42px;
+  position: relative;
+}
+
+.btn-plus {
+  font-size: 17px;
+  color: var(--st-sidebar-heading);
+}
+
+.btn-sub {
+  font-size: 10px;
+  color: var(--st-gutter-fg);
+}
+
+.open-actions {
+  display: flex;
+  gap: 4px;
+  margin: 2px 8px 8px;
+}
+
+.open-actions button {
+  flex: 1;
+  height: 28px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--st-ui-bg);
+  color: var(--st-sidebar-label);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 11px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+
+.open-actions button:hover {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  opacity: 1;
+}
+
+.act-icon {
+  width: 13px;
+  height: 13px;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sidebar-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 14px 4px;
+}
+
+.sidebar-heading {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--st-gutter-fg);
+}
+
+.sidebar-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.phone-frame .sidebar-scroll {
+  padding-bottom: 84px;
+}
+
+.buffer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Desktop 1-line row */
+.desktop-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 29px;
+  padding: 0 10px 0 12px;
+  cursor: pointer;
+  color: var(--st-sidebar-label);
+  font-size: 13px;
+}
+
+.desktop-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.desktop-row.active {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+}
+
+.space-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: 0 0 7px;
+}
+
+.row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-title.muted-title {
+  color: #9DA9B5;
+  font-style: italic;
+}
+
+.row-attach-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #9AA6B2;
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desktop-row.active .row-attach-pill {
+  background: rgba(0, 0, 0, 0.24);
+  color: #D0D7E0;
+}
+
+/* Folder section on desktop showing Option A: trip.md + trip/ */
+.folder-tree {
+  margin-top: 10px;
+  padding-bottom: 10px;
+}
+
+.tree-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 25px;
+  padding: 0 10px 0 18px;
+  font-size: 12px;
+  color: #9AA6B2;
+  cursor: default;
+}
+
+.tree-item.sub {
+  padding-left: 32px;
+  color: #7D8996;
+  font-size: 11.5px;
+}
+
+.tree-tag {
+  margin-left: auto;
+  font-size: 10px;
+  color: #6E7B88;
+}
+
+/* Phone Note List Row */
+.phone-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-height: 58px;
+  padding: 9px 44px 9px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  cursor: pointer;
+}
+
+.phone-row:active,
+.phone-row.active {
+  background: var(--st-sidebar-selected);
+}
+
+.phone-row-top {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.phone-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+  color: var(--st-sidebar-heading);
+}
+
+.phone-row-title.untitled-media {
+  color: #C7D0DA;
+}
+
+.phone-row-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  color: var(--st-gutter-fg);
+}
+
+.phone-row-preview {
+  flex: 0 0 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--st-sidebar-label);
+  opacity: 0.72;
+}
+
+/* Confirmed Round 3 Thumbnail Strip: 4 thumbs + stack of up to 3 + count */
+.phone-thumb-strip {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+}
+
+.mini-thumb {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #2E343C;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex: 0 0 36px;
+}
+
+.mini-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.mini-play-mark {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.mini-play-mark svg {
+  width: 13px;
+  height: 13px;
+  fill: #fff;
+}
+
+/* Stack of up to 3 cards peeking behind */
+.mini-stack {
+  position: relative;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.mini-stack-card {
+  width: 34px;
+  height: 34px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1.5px solid var(--st-sidebar-bg);
+  background: #323842;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.phone-row.active .mini-stack-card {
+  border-color: var(--st-sidebar-selected);
+}
+
+.mini-stack-card + .mini-stack-card {
+  margin-left: -24px;
+}
+
+.mini-stack-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0.88;
+}
+
+.mini-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #AEB8C4;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 12px;
+  background: #2C323A;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #C9D2DC;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.phone-row-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 44px;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--st-gutter-fg);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+/* Bottom bar of sidebar */
+.bottom-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  border-top: 1px solid #1C2024;
+  background: var(--st-sidebar-bg);
+}
+
+.phone-frame .bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 74px;
+  background: rgba(34, 38, 42, 0.96);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.space-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.space-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #2B3037;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 11.5px;
+  color: #D0D7E0;
+}
+
+/* Phone floating search pill on list screen */
+.phone-search-pill {
+  position: absolute;
+  left: 16px;
+  bottom: 22px;
+  width: calc(100% - 56px - 48px);
+  height: 44px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--st-ui-bg);
+  color: var(--st-sidebar-label);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  font-size: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+}
+
+/* ---- Editor Pane + Attachment Header ------------------------------------ */
+.editor-host {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--st-background);
+}
+
+.editor-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px 96px;
+}
+
+.phone-frame .editor-scroll {
+  padding: 12px 14px 108px;
+}
+
+/* Top-right quiet Attach button on Desktop (Option B) */
+.desktop-corner-bar {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.corner-attach-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(34, 38, 42, 0.85);
+  color: var(--st-sidebar-label);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.corner-attach-btn:hover {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+/* Note Attachment Container (sits cleanly above CodeMirror text) */
+.note-media-header {
+  margin-bottom: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-media-header.width-compact { max-width: 384px; }
+.note-media-header.width-wide    { max-width: 660px; }
+.note-media-header.width-strip   { max-width: 100%; }
+
+/* Desktop collapsible summary bar above media */
+.media-summary-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--st-sans);
+  font-size: 11.5px;
+  color: #93A0AE;
+  padding-bottom: 2px;
+  min-width: 0;
+}
+
+.media-collapse-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  color: #93A0AE;
+  padding: 2px 6px;
+  margin-left: -6px;
+  border-radius: 4px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+}
+
+.media-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--st-sidebar-heading);
+}
+
+.media-folder-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--st-mono);
+  font-size: 11px;
+  color: #778492;
+  cursor: pointer;
+}
+
+.media-folder-hint:hover {
+  color: var(--st-sidebar-label);
+  text-decoration: underline;
+}
+
+/* Yap-style Voice Memo Player */
+.voice-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 332px;
+  max-width: 100%;
+  padding: 6px 10px 6px 6px;
+  border-radius: 24px;
+  background: var(--st-sidebar-bg);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.voice-play-btn {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--st-caret);
+  color: #1A1E22;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.voice-play-btn:hover { filter: brightness(1.07); }
+
+.voice-bars-wrap {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.v-bar {
+  flex: 1;
+  border-radius: 2px;
+  background: #5E6B78;
+  min-height: 3px;
+  transition: background 0.12s;
+}
+
+.v-bar.played {
+  background: var(--st-caret);
+}
+
+.voice-time {
+  font-size: 12px;
+  color: #AEB8C4;
+  font-variant-numeric: tabular-nums;
+  min-width: 32px;
+  text-align: right;
+}
+
+.voice-speed-btn {
+  border: 0;
+  border-radius: 10px;
+  background: #323840;
+  color: #C4CDD6;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voice-more-btn {
+  border: 0;
+  background: transparent;
+  color: #7E8B98;
+  padding: 2px 4px;
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Yap-style Photo & Video Grid */
+.image-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.gallery-row {
+  display: flex;
+  gap: 4px;
+}
+
+.gallery-tile {
+  position: relative;
+  flex: 1 1 0%;
+  min-width: 0;
+  aspect-ratio: 1;
+  background: var(--st-sidebar-bg);
+  border-radius: 4px;
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+}
+
+.gallery-tile.single-tile {
+  aspect-ratio: 4 / 3;
+  max-height: 300px;
+  border-radius: 8px;
+}
+
+.gallery-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.gallery-tile:hover img {
+  filter: brightness(1.05);
+}
+
+/* Filmstrip alternative on Desktop */
+.filmstrip-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+.filmstrip-row .gallery-tile {
+  flex: 0 0 104px;
+  width: 104px;
+  height: 104px;
+  border-radius: 6px;
+}
+
+/* Tile hover / corner menu button */
+.tile-menu-btn {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(18, 21, 25, 0.72);
+  color: #E6E6E6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.gallery-tile:hover .tile-menu-btn,
+.phone-frame .tile-menu-btn {
+  opacity: 0.9;
+}
+
+/* Video play overlay */
+.video-badge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.play-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(18, 21, 25, 0.78);
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.play-circle svg {
+  width: 18px;
+  height: 18px;
+  fill: #fff;
+  margin-left: 2px;
+}
+
+.video-duration-pill {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(16, 19, 23, 0.78);
+  color: #F0F4F8;
+  font-family: var(--st-sans);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tus upload / WebCodecs compression overlay on tile */
+.tus-progress-pill {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: rgba(18, 22, 27, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-family: var(--st-sans);
+  font-size: 10.5px;
+  color: #E6EDF5;
+}
+
+.tus-bar-track {
+  margin-top: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.tus-bar-fill {
+  height: 100%;
+  background: var(--st-caret);
+  border-radius: 2px;
+}
+
+/* "When I tap" on-demand download overlay */
+.tap-download-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 22, 27, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tap-download-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 16px;
+  background: rgba(20, 24, 29, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #F0F4F8;
+  font-family: var(--st-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Non-media file rows (PDF, ZIP, etc.) */
+.file-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.file-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--st-sidebar-bg);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  cursor: pointer;
+}
+
+.file-chip:hover {
+  background: #272C32;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.file-ext-badge {
+  flex: 0 0 34px;
+  height: 34px;
+  border-radius: 5px;
+  background: rgba(102, 153, 204, 0.16);
+  border: 1px solid rgba(102, 153, 204, 0.35);
+  color: var(--st-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.file-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.file-name {
+  font-size: 13px;
+  color: var(--st-sidebar-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  font-family: var(--st-sans);
+  font-size: 11px;
+  color: var(--st-hint-fg);
+}
+
+/* Simulated CodeMirror Editor Lines */
+.cm-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.6;
+  font-size: 14.5px;
+  color: var(--st-foreground);
+}
+
+.cm-line {
+  display: flex;
+  gap: 14px;
+}
+
+.phone-frame .cm-gutter { display: none; }
+
+.cm-gutter {
+  flex: 0 0 24px;
+  text-align: right;
+  color: var(--st-gutter-fg);
+  user-select: none;
+  font-size: 13px;
+}
+
+.cm-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.cm-heading {
+  color: var(--st-blue);
+  font-weight: 700;
+}
+
+.cm-placeholder {
+  color: var(--st-gutter-fg);
+  font-style: italic;
+}
+
+.cm-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  vertical-align: text-bottom;
+  background: var(--st-caret);
+  margin-left: 1px;
+}
+
+/* ---- Desktop Status Bar ------------------------------------------------- */
+.statusbar {
+  flex: 0 0 25px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 12px;
+  background: var(--st-sidebar-bg);
+  border-top: 1px solid #1B1E22;
+  color: var(--st-gutter-fg);
+  font-size: 12px;
+  user-select: none;
+}
+
+.status-spacer { flex: 1; }
+
+.status-pill {
+  color: #9AA6B2;
+}
+
+.status-ok {
+  color: var(--st-ok);
+  font-weight: 700;
+}
+
+/* ---- Phone Floating Thumb Button & Arc (#new-fab + #thumb-menu) --------- */
+.phone-fab {
+  position: absolute;
+  z-index: 30;
+  right: var(--fab-gap);
+  bottom: var(--fab-gap);
+  width: var(--fab);
+  height: var(--fab);
+  border-radius: 50%;
+  border: 0;
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.phone-fab:active { transform: scale(0.95); }
+
+.thumb-svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.thumb-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 28;
+  background: rgba(0, 0, 0, 0.46);
+}
+
+.thumb-arc-origin {
+  position: absolute;
+  z-index: 30;
+  right: calc(var(--fab-gap) + var(--fab) / 2);
+  bottom: calc(var(--fab-gap) + var(--fab) / 2);
+  width: 0;
+  height: 0;
+}
+
+.thumb-round-btn {
+  position: absolute;
+  left: -24px;
+  top: -24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.thumb-round-btn.accent-ring {
+  box-shadow: inset 0 0 0 1.5px var(--st-caret), 0 6px 18px rgba(0, 0, 0, 0.48);
+}
+
+.thumb-round-btn:hover {
+  background: #464E57;
+}
+
+.thumb-tag {
+  position: absolute;
+  right: 54px;
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(20, 23, 27, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #D0D7E0;
+  font-family: var(--st-sans);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* ---- Attach Picker: Option A (Thumb Bottom Sheet) vs B (Corner Menu) ---- */
+.attach-sheet {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 35;
+  background: #252A30;
+  border: 1px solid #3C444E;
+  border-radius: 16px;
+  padding: 10px;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+  font-family: var(--st-sans);
+}
+
+.sheet-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sheet-tile-btn {
+  height: 58px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #2F353D;
+  color: var(--st-sidebar-heading);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sheet-tile-btn:hover { background: #39404A; }
+
+.sheet-list-btn {
+  width: 100%;
+  height: 46px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--st-sidebar-heading);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+.sheet-list-btn:hover { background: rgba(255, 255, 255, 0.06); }
+
+.sheet-hint {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: #83909D;
+}
+
+/* Option B: Compact floating menu */
+.attach-popover {
+  position: absolute;
+  z-index: 35;
+  min-width: 214px;
+  background: #252A30;
+  border: 1px solid #3E4752;
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+  font-family: var(--st-sans);
+}
+
+.attach-popover.phone-pos {
+  right: 16px;
+  bottom: 82px;
+}
+
+.attach-popover.desktop-left {
+  left: 96px;
+  top: 56px;
+}
+
+.attach-popover.desktop-right {
+  right: 16px;
+  top: 42px;
+}
+
+.pop-item {
+  width: 100%;
+  min-height: 36px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--st-sidebar-heading);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.phone-frame .pop-item {
+  min-height: 44px;
+  font-size: 14.5px;
+}
+
+.pop-item:hover { background: var(--st-sidebar-selected); }
+
+.pop-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 6px;
+}
+
+.pop-danger { color: var(--st-danger); }
+
+/* ---- Active Voice Recorder Bar ------------------------------------------ */
+.recorder-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 28px;
+  background: #23282E;
+  border: 1px solid rgba(236, 95, 103, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  font-family: var(--st-sans);
+}
+
+.phone-recorder-dock {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 16px;
+  z-index: 34;
+}
+
+.rec-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--st-danger);
+  margin-left: 6px;
+  animation: pulse-rec 1.1s ease-in-out infinite;
+}
+
+@keyframes pulse-rec {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.rec-timer {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--st-sidebar-heading);
+  font-variant-numeric: tabular-nums;
+  min-width: 38px;
+}
+
+.rec-live-bars {
+  flex: 1;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rec-cancel-btn,
+.rec-save-btn {
+  height: 36px;
+  border-radius: 18px;
+  border: 0;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rec-cancel-btn {
+  background: rgba(236, 95, 103, 0.14);
+  color: var(--st-danger);
+}
+
+.rec-save-btn {
+  background: var(--st-ok);
+  color: #162018;
+}
+
+/* ---- Desktop Native Drag-and-Drop Overlay ------------------------------- */
+.drop-overlay {
+  position: absolute;
+  inset: 12px;
+  z-index: 25;
+  border: 2px dashed var(--st-caret);
+  border-radius: 10px;
+  background: rgba(24, 28, 33, 0.84);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-family: var(--st-sans);
+  pointer-events: none;
+}
+
+.drop-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--st-sidebar-heading);
+}
+
+.drop-sub {
+  font-size: 12.5px;
+  color: #9AA6B2;
+}
+
+/* ---- Full-Screen Black Lightbox Viewer (Yap style) ---------------------- */
+.lightbox {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: rgba(8, 10, 12, 0.96);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-family: var(--st-sans);
+}
+
+.lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  gap: 8px;
+}
+
+.lb-counter {
+  font-size: 13px;
+  font-weight: 600;
+  color: #D8DEE9;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lb-btn {
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(34, 39, 46, 0.85);
+  color: #E6EDF5;
+  font-size: 12.5px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lb-btn:hover { background: #343B44; }
+.lb-btn.lb-danger { color: var(--st-danger); border-color: rgba(236, 95, 103, 0.35); }
+
+.lb-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 48px;
+  overflow: hidden;
+}
+
+.phone-frame .lb-stage { padding: 8px 12px; }
+
+.lb-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  object-fit: contain;
+  transition: transform 0.18s ease;
+  cursor: zoom-in;
+}
+
+.lb-stage img.zoomed {
+  transform: scale(1.65);
+  cursor: zoom-out;
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(26, 30, 36, 0.82);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.lb-nav.prev { left: 10px; }
+.lb-nav.next { right: 10px; }
+
+.lb-bottom {
+  padding: 10px 16px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9AA6B2;
+  font-size: 12px;
+}
+
+/* Notice toast */
+.toast-notice {
+  position: absolute;
+  z-index: 45;
+  right: 16px;
+  bottom: 84px;
+  padding: 8px 13px;
+  border-radius: 8px;
+  background: var(--st-sidebar-selected);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--st-sidebar-heading);
+  font-family: var(--st-sans);
+  font-size: 13px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.desktop-frame .toast-notice {
+  bottom: 38px;
+}
+
+.toast-undo-btn {
+  border: 0;
+  border-radius: 4px;
+  background: rgba(249, 174, 88, 0.18);
+  color: var(--st-caret);
+  padding: 2px 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- Decisions Overview Tab --------------------------------------------- */
+.doc-wrap {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 16px 48px;
+  font-family: var(--st-sans);
+}
+
+.doc-wrap h1 {
+  margin: 0 0 6px;
+  font-size: 21px;
+  color: var(--st-sidebar-heading);
+}
+
+.doc-lead {
+  margin: 0 0 20px;
+  color: #9FAAB6;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.decision-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 14px;
+}
+
+.decision-card {
+  background: #20242A;
+  border: 1px solid #323A44;
+  border-top: 3px solid var(--accent, var(--st-caret));
+  border-radius: 8px;
+  padding: 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.decision-card h2 {
+  margin: 0;
+  font-size: 15px;
+  color: var(--st-sidebar-heading);
+}
+
+.opt-box {
+  background: #282D34;
+  border: 1px solid #38404B;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+.opt-box strong {
+  display: block;
+  font-size: 13px;
+  color: #E6EDF5;
+  margin-bottom: 3px;
+}
+
+.opt-box p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #AAB5C2;
+}
+
+.try-btn {
+  align-self: flex-start;
+  border: 1px solid #454F5C;
+  background: #2D333B;
+  color: #D8DEE9;
+  border-radius: 5px;
+  padding: 5px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.try-btn:hover {
+  background: var(--st-sidebar-selected);
+  border-color: var(--st-caret);
+}
+</style>
+</head>
+<body>
+
+<header class="review-bar">
+  <div class="review-brand">
+    <span>vrtti</span>
+    <span class="review-badge">Attachments UI Proposal</span>
+  </div>
+
+  <div class="review-group">
+    <span class="review-label">Screen</span>
+    <div class="seg" id="screen-seg">
+      <button type="button" data-screen="phone-note" aria-pressed="true">Phone: Note</button>
+      <button type="button" data-screen="phone-list" aria-pressed="false">Phone: List</button>
+      <button type="button" data-screen="desktop" aria-pressed="false">Desktop</button>
+      <button type="button" data-screen="decisions" aria-pressed="false">4 UI Choices</button>
+    </div>
+  </div>
+
+  <!-- Phone controls -->
+  <div class="review-group" id="ctrl-phone-arc">
+    <span class="review-label">Thumb Arc</span>
+    <div class="seg">
+      <button type="button" data-arc="always4" aria-pressed="true">A: Always 4 buttons</button>
+      <button type="button" data-arc="replace3" aria-pressed="false">B: 3 on list / 4 in note</button>
+    </div>
+  </div>
+
+  <div class="review-group" id="ctrl-phone-picker">
+    <span class="review-label">Attach Menu</span>
+    <div class="seg">
+      <button type="button" data-picker="sheet" aria-pressed="true">A: Bottom sheet</button>
+      <button type="button" data-picker="popover" aria-pressed="false">B: Corner menu</button>
+    </div>
+  </div>
+
+  <div class="review-group" id="ctrl-phone-scene">
+    <span class="review-label">Scene</span>
+    <div class="seg">
+      <button type="button" data-scene="rich" aria-pressed="true">10 photos + video</button>
+      <button type="button" data-scene="single" aria-pressed="false">1 photo only</button>
+      <button type="button" data-scene="recording" aria-pressed="false">Voice rec</button>
+      <button type="button" data-scene="ondemand" aria-pressed="false">When I tap</button>
+    </div>
+  </div>
+
+  <div class="review-group" id="ctrl-list-mode" hidden>
+    <span class="review-label">List Preview</span>
+    <div class="seg">
+      <button type="button" data-listmode="thumbs" aria-pressed="true">4 + stack + count</button>
+      <button type="button" data-listmode="badge" aria-pressed="false">Compact mark</button>
+    </div>
+  </div>
+
+  <!-- Desktop controls -->
+  <div class="review-group" id="ctrl-desk-btn" hidden>
+    <span class="review-label">Attach Button</span>
+    <div class="seg">
+      <button type="button" data-deskbtn="corner" aria-pressed="true">A: Note top-right</button>
+      <button type="button" data-deskbtn="sidebar" aria-pressed="false">B: Next to +</button>
+    </div>
+  </div>
+
+  <div class="review-group" id="ctrl-desk-width" hidden>
+    <span class="review-label">Gallery Layout</span>
+    <div class="seg">
+      <button type="button" data-deskwidth="compact" aria-pressed="true">A: Compact 384px</button>
+      <button type="button" data-deskwidth="wide" aria-pressed="false">B: Wide 660px</button>
+      <button type="button" data-deskwidth="strip" aria-pressed="false">C: Filmstrip</button>
+    </div>
+  </div>
+
+  <div class="review-group" id="ctrl-desk-sim" hidden>
+    <span class="review-label">Desktop State</span>
+    <div class="seg">
+      <button type="button" data-desksim="normal" aria-pressed="true">Normal</button>
+      <button type="button" data-desksim="drop" aria-pressed="false">File drag-over</button>
+      <button type="button" data-desksim="ctx" aria-pressed="false">Right-click tile</button>
+    </div>
+  </div>
+</header>
+
+<main class="stage" id="stage"></main>
+
+<script>
+/* ---- Offline SVG Photo Generators (instant, crisp, zero network) -------- */
+function makeSvgPhoto(title, bg1, bg2, accent, shape) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240">
+    <defs>
+      <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${bg1}"/>
+        <stop offset="100%" stop-color="${bg2}"/>
+      </linearGradient>
+    </defs>
+    <rect width="320" height="240" fill="url(#g)"/>
+    ${shape}
+    <rect x="48" y="12" width="${Math.min(180, title.length * 7.6 + 18)}" height="23" rx="5" fill="rgba(12,15,19,0.58)"/>
+    <text x="57" y="28" fill="#E6EDF5" font-family="system-ui,sans-serif" font-size="12" font-weight="600">${title}</text>
+  </svg>`;
+  return "data:image/svg+xml;utf8," + encodeURIComponent(svg);
+}
+
+const PHOTOS = [
+  { id: 1, name: "IMG_4821.jpg", size: "640 KB", dim: "2500 x 1875", src: makeSvgPhoto("Mountain ridge", "#2B455E", "#1A2836", "#F9AE58", '<circle cx="250" cy="62" r="24" fill="#F9AE58" opacity="0.85"/><polygon points="0,240 95,112 195,240" fill="#223548"/><polygon points="105,240 215,92 320,240" fill="#182634"/>') },
+  { id: 2, name: "IMG_4822.jpg", size: "510 KB", dim: "2500 x 1875", src: makeSvgPhoto("Receipt scan", "#3B424C", "#262B32", "#D8DEE9", '<rect x="78" y="22" width="164" height="172" rx="4" fill="#E6EAEF"/><rect x="96" y="42" width="90" height="8" rx="2" fill="#5A6572"/><rect x="96" y="62" width="128" height="6" rx="2" fill="#8C97A4"/><rect x="96" y="78" width="114" height="6" rx="2" fill="#8C97A4"/><rect x="96" y="94" width="124" height="6" rx="2" fill="#8C97A4"/><rect x="96" y="132" width="128" height="10" rx="2" fill="#303841"/>') },
+  { id: 3, name: "IMG_4825.jpg", size: "720 KB", dim: "2500 x 1875", src: makeSvgPhoto("Trail map", "#2A443B", "#1B2C26", "#99C794", '<path d="M30,180 Q110,60 175,130 T295,65" fill="none" stroke="#99C794" stroke-width="6" stroke-dasharray="10 7"/><circle cx="35" cy="178" r="8" fill="#F9AE58"/><circle cx="292" cy="66" r="8" fill="#EC5F67"/>') },
+  { id: 4, name: "IMG_4828.jpg", size: "480 KB", dim: "1875 x 2500", src: makeSvgPhoto("Train board", "#2A3042", "#1C202C", "#6699CC", '<rect x="44" y="34" width="232" height="140" rx="8" fill="#151922" stroke="#47536B" stroke-width="2"/><rect x="62" y="56" width="140" height="10" rx="2" fill="#F9AE58"/><rect x="62" y="82" width="188" height="8" rx="2" fill="#6699CC"/><rect x="62" y="106" width="172" height="8" rx="2" fill="#6699CC"/><rect x="62" y="130" width="150" height="8" rx="2" fill="#99C794"/>') },
+  { id: 5, name: "IMG_4830.jpg", size: "590 KB", dim: "2500 x 1875", src: makeSvgPhoto("Cabin stove", "#4B332B", "#281C18", "#F9AE58", '<rect x="95" y="55" width="130" height="130" rx="10" fill="#23272D" stroke="#5D6672" stroke-width="3"/><circle cx="160" cy="122" r="34" fill="#F9AE58" opacity="0.82"/><circle cx="160" cy="122" r="18" fill="#EC5F67"/>') },
+  { id: 6, name: "IMG_4831.jpg", size: "680 KB", dim: "2500 x 1875", src: makeSvgPhoto("Pine forest", "#253B34", "#16241F", "#99C794", '<polygon points="70,190 105,70 140,190" fill="#35584B"/><polygon points="125,195 168,52 210,195" fill="#436E5E"/><polygon points="190,190 228,82 265,190" fill="#2E4D42"/>') },
+  { id: 7, name: "IMG_4834.jpg", size: "530 KB", dim: "2500 x 1875", src: makeSvgPhoto("Whiteboard", "#353D47", "#242A31", "#5FB4B4", '<rect x="38" y="28" width="244" height="154" rx="6" fill="#F3F6F9"/><path d="M62,70 H160 M62,98 H210 M62,126 H140" stroke="#303841" stroke-width="5" stroke-linecap="round"/><rect x="188" y="56" width="66" height="52" rx="4" fill="none" stroke="#EC5F67" stroke-width="4"/>') },
+  { id: 8, name: "IMG_4836.jpg", size: "440 KB", dim: "2500 x 1875", src: makeSvgPhoto("Espresso", "#3D322C", "#231D1A", "#F9AE58", '<circle cx="160" cy="115" r="56" fill="#D8DEE9"/><circle cx="160" cy="115" r="42" fill="#4A2E1B"/><circle cx="160" cy="115" r="32" fill="#7C4D2B"/>') },
+  { id: 9, name: "IMG_4839.jpg", size: "615 KB", dim: "2500 x 1875", src: makeSvgPhoto("Serial label", "#2E3540", "#1E232B", "#C695C6", '<rect x="52" y="54" width="216" height="112" rx="6" fill="#D8DEE9"/><path d="M74,78 v64 M86,78 v64 M94,78 v64 M108,78 v64 M118,78 v64 M134,78 v64 M144,78 v64 M160,78 v64 M174,78 v64 M184,78 v64 M200,78 v64 M214,78 v64 M228,78 v64 M240,78 v64" stroke="#1E232B" stroke-width="4"/>') },
+  { id: 10, name: "IMG_4840.jpg", size: "710 KB", dim: "2500 x 1875", uploading: true, src: makeSvgPhoto("Bridge dusk", "#362F4B", "#1D1A2B", "#C695C6", '<path d="M10,165 Q160,65 310,165" fill="none" stroke="#C695C6" stroke-width="6"/><line x1="10" y1="168" x2="310" y2="168" stroke="#8D99A6" stroke-width="4"/>') },
+];
+
+const VIDEO_ITEM = {
+  id: 11,
+  isVideo: true,
+  name: "VID_20261220.mp4",
+  size: "14.8 MB",
+  rawSize: "142 MB 4K -> 14.8 MB 720p",
+  duration: "0:38",
+  src: makeSvgPhoto("Campfire clip", "#3E2926", "#1D1618", "#EC5F67", '<polygon points="160,52 198,154 122,154" fill="#F9AE58" opacity="0.88"/><polygon points="160,82 184,154 136,154" fill="#EC5F67"/>')
+};
+
+const VOICE_PEAKS = [0.22,0.35,0.62,0.48,0.80,0.92,0.65,0.40,0.30,0.55,0.88,0.74,0.52,0.33,0.25,0.68,0.95,0.84,0.60,0.45,0.70,0.82,0.50,0.30,0.22,0.44,0.76,0.90,0.64,0.48,0.36,0.58,0.72,0.45,0.28,0.20];
+
+const PHONE_NOTES = [
+  {
+    id: "trip",
+    title: "Weekend cabin checklist",
+    preview: "Check stove pipe seal before dark, pack head torch and extra AA cells",
+    time: "09:18",
+    space: "personal",
+    spaceColor: "#F9AE58",
+    photos: PHOTOS,
+    video: VIDEO_ITEM,
+    voice: "0:42",
+    files: [{ name: "train-tickets.pdf", ext: "pdf", size: "1.4 MB" }]
+  },
+  {
+    id: "receipts",
+    title: "3 pictures",
+    untitledMedia: true,
+    preview: "",
+    time: "Yesterday",
+    space: "personal",
+    spaceColor: "#F9AE58",
+    photos: [PHOTOS[1], PHOTOS[8], PHOTOS[3]],
+    video: null,
+    voice: null,
+    files: []
+  },
+  {
+    id: "voiceonly",
+    title: "Bookshop idea on tram",
+    preview: "Ask Martin about the Czech translation print run",
+    time: "Thu",
+    space: "personal",
+    spaceColor: "#F9AE58",
+    photos: [],
+    video: null,
+    voice: "1:15",
+    files: []
+  },
+  {
+    id: "plain",
+    title: "Gift list for December",
+    preview: " Wool socks, espresso beans from Karlín, sketchbook",
+    time: "Dec 14",
+    space: "personal",
+    spaceColor: "#F9AE58",
+    photos: [],
+    video: null,
+    voice: null,
+    files: []
+  },
+  {
+    id: "invoice",
+    title: "Router serial and warranty",
+    preview: "Bought at Alza, 36-month warranty PDF attached",
+    time: "Dec 11",
+    space: "work",
+    spaceColor: "#6699CC",
+    photos: [PHOTOS[8], PHOTOS[6]],
+    video: null,
+    voice: null,
+    files: [{ name: "alza-invoice-2026.pdf", ext: "pdf", size: "420 KB" }]
+  }
+];
+
+/* ---- Interactive State -------------------------------------------------- */
+const state = {
+  screen: "phone-note",    // "phone-note" | "phone-list" | "desktop" | "decisions"
+  phoneArc: "always4",     // "always4" | "replace3"
+  phonePicker: "sheet",    // "sheet" | "popover"
+  phoneScene: "rich",      // "rich" | "single" | "recording" | "ondemand"
+  listMode: "thumbs",      // "thumbs" | "badge"
+  deskBtn: "corner",       // "corner" | "sidebar"
+  deskWidth: "compact",    // "compact" | "wide" | "strip"
+  deskSim: "normal",       // "normal" | "drop" | "ctx"
+
+  thumbOpen: false,
+  attachOpen: false,
+  mediaCollapsed: false,
+  voicePlaying: false,
+  voiceProgress: 0.36,
+  voiceSpeedIdx: 0,
+  videoPlaying: false,
+  lightboxIdx: null,       // number | null
+  lightboxZoom: false,
+  ctxTileIdx: null,        // number | null
+  removedCount: 0,
+  toastText: null,
+  recSeconds: 14,
+};
+
+const SPEEDS = ["1x", "1.5x", "2x"];
+let recTimer = null;
+let playTimer = null;
+
+function setToast(msg) {
+  state.toastText = msg;
+  render();
+}
+
+/* ---- DOM Helper --------------------------------------------------------- */
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "class") node.className = v;
+    else if (k === "style" && typeof v === "object") {
+      for (const [sk, sv] of Object.entries(v)) {
+        if (sk.startsWith("--")) node.style.setProperty(sk, String(sv));
+        else node.style[sk] = sv;
+      }
+    }
+    else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v === true) node.setAttribute(k, "");
+    else node.setAttribute(k, String(v));
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function svgIcon(paths, cls = "act-icon", viewBox = "0 0 16 16") {
+  const wrapper = document.createElement("span");
+  wrapper.style.display = "inline-flex";
+  wrapper.innerHTML = `<svg class="${cls}" viewBox="${viewBox}" aria-hidden="true">${paths}</svg>`;
+  return wrapper.firstElementChild;
+}
+
+const ICONS = {
+  clip: '<path d="M13.2 7.3l-5.3 5.3a3.2 3.2 0 01-4.5-4.5l5.6-5.6a2.1 2.1 0 013 3L6.6 10.9a1 1 0 01-1.4-1.4l4.8-4.8"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  list: '<path d="M5.5 4.25h7.75M5.5 8h7.75M5.5 11.75h7.75"/><path d="M2.75 4.25h.01M2.75 8h.01M2.75 11.75h.01"/>',
+  back: '<path d="M13 8H3M7 4L3 8l4 4"/>',
+  gear: '<circle cx="8" cy="8" r="3.6"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>',
+  menu: '<path d="M2.75 4.25h10.5M2.75 8h10.5M2.75 11.75h10.5"/>',
+  close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  search: '<circle cx="6.75" cy="6.75" r="4.25"/><path d="M10 10l4 4"/>',
+  camera: '<path d="M2 5.2h2.2l1.1-1.6h5.4l1.1 1.6H14v7.6H2z"/><circle cx="8" cy="9" r="2.3"/>',
+  photo: '<rect x="2" y="2.8" width="12" height="10.4" rx="1.4"/><circle cx="5.4" cy="6.1" r="1.1"/><path d="M2.4 11.6l3.4-3.2 2.5 2.3 2.1-1.9 3.2 2.8"/>',
+  mic: '<rect x="5.8" y="2" width="4.4" height="7.2" rx="2.2"/><path d="M3.6 7.4a4.4 4.4 0 008.8 0M8 11.8v2.4"/>',
+  paste: '<rect x="4" y="3.2" width="8" height="10.8" rx="1.2"/><path d="M6 2h4v2.2H6z"/>',
+  file: '<path d="M3.8 1.8h5.4l3 3v9.4H3.8z"/><path d="M9.2 1.8v3h3"/>',
+  folder: '<path d="M1.8 3.8h4.4l1.4 1.4h6.6v7.8H1.8z"/>',
+  trash: '<path d="M3 4.5h10M6 4.5V3h4v1.5M4.6 4.5l.6 8.5h5.6l.6-8.5"/>',
+  download: '<path d="M8 2.5v8M4.8 7.5L8 10.8l3.2-3.3M3 13.2h10"/>',
+};
+
+/* ---- Gallery Row Splitter (Yap layout: rows of 3 or 2) ------------------ */
+function splitGalleryRows(items) {
+  const n = items.length;
+  if (n <= 1) return [items];
+  if (n === 2) return [items];
+  if (n === 3) return [items];
+  if (n === 4) return [items.slice(0, 2), items.slice(2, 4)];
+  const rows = [];
+  let i = 0;
+  while (i < n) {
+    const rem = n - i;
+    if (rem === 4) {
+      rows.push(items.slice(i, i + 2), items.slice(i + 2, i + 4));
+      break;
+    }
+    if (rem === 2) {
+      rows.push(items.slice(i, i + 2));
+      break;
+    }
+    rows.push(items.slice(i, i + 3));
+    i += 3;
+  }
+  return rows;
+}
+
+/* ---- Build Attachment Header inside Open Note --------------------------- */
+function buildNoteMediaHeader(isPhone) {
+  const singleMode = isPhone && state.phoneScene === "single";
+  const onDemand = isPhone && state.phoneScene === "ondemand";
+
+  const activePhotos = singleMode
+    ? [PHOTOS[0]]
+    : PHOTOS.slice(0, Math.max(1, PHOTOS.length - state.removedCount));
+  const mediaItems = singleMode ? activePhotos : [...activePhotos, VIDEO_ITEM];
+
+  const widthClass = isPhone ? "width-compact" : "width-" + state.deskWidth;
+  const wrap = el("section", { class: `note-media-header ${widthClass}` });
+
+  // Desktop summary & collapse bar (also shows Option A folder pairing!)
+  if (!isPhone) {
+    const totalCount = mediaItems.length + 2; // + voice + pdf
+    wrap.append(
+      el("div", { class: "media-summary-bar" },
+        el("button", {
+          type: "button",
+          class: "media-collapse-btn",
+          onClick: () => { state.mediaCollapsed = !state.mediaCollapsed; render(); }
+        },
+          state.mediaCollapsed ? "▸" : "▾",
+          `${totalCount} attachments`
+        ),
+        el("span", {
+          class: "media-folder-hint",
+          title: "Stored as plain files in 2026-12-20-09-18-weekend-cabin-checklist/ (Option A)",
+          onClick: () => setToast("Opened space folder: 2026-12-20-09-18-weekend-cabin-checklist/")
+        }, "folder: weekend-cabin-checklist/")
+      )
+    );
+    if (state.mediaCollapsed) return wrap;
+  }
+
+  // 1. Voice memo player (above pictures, per PR #45 & Yap)
+  if (!singleMode) {
+    const barsWrap = el("div", {
+      class: "voice-bars-wrap",
+      title: "Tap waveform to seek",
+      onClick: (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        state.voiceProgress = Math.max(0.05, Math.min(1, (e.clientX - rect.left) / rect.width));
+        render();
+      }
+    },
+      VOICE_PEAKS.map((lvl, idx) =>
+        el("span", {
+          class: "v-bar" + (idx / VOICE_PEAKS.length <= state.voiceProgress ? " played" : ""),
+          style: { height: `${Math.round(4 + lvl * 22)}px` }
+        })
+      )
+    );
+
+    wrap.append(
+      el("div", { class: "voice-player" },
+        el("button", {
+          type: "button",
+          class: "voice-play-btn",
+          title: state.voicePlaying ? "Pause voice memo" : "Play voice memo",
+          onClick: toggleVoicePlay
+        }, state.voicePlaying ? "❚❚" : "▶"),
+        barsWrap,
+        el("span", { class: "voice-time" }, state.voicePlaying ? "0:16" : "0:42"),
+        el("button", {
+          type: "button",
+          class: "voice-speed-btn",
+          onClick: () => { state.voiceSpeedIdx = (state.voiceSpeedIdx + 1) % SPEEDS.length; render(); }
+        }, SPEEDS[state.voiceSpeedIdx]),
+        el("button", {
+          type: "button",
+          class: "voice-more-btn",
+          title: "Save or remove voice memo",
+          onClick: () => setToast("Voice memo menu: Save as... / Remove")
+        }, "⋯")
+      )
+    );
+  }
+
+  // 2. Photo & Video Gallery (Grid or Desktop Filmstrip)
+  if (!isPhone && state.deskWidth === "strip") {
+    wrap.append(
+      el("div", { class: "filmstrip-row" },
+        mediaItems.map((item, idx) => buildTile(item, idx, false, false))
+      )
+    );
+  } else if (mediaItems.length === 1) {
+    wrap.append(
+      el("div", { class: "image-gallery" },
+        buildTile(mediaItems[0], 0, true, onDemand)
+      )
+    );
+  } else {
+    const rows = splitGalleryRows(mediaItems);
+    wrap.append(
+      el("div", { class: "image-gallery" },
+        rows.map((row) =>
+          el("div", { class: "gallery-row" },
+            row.map((item) => buildTile(item, mediaItems.indexOf(item), false, onDemand))
+          )
+        )
+      )
+    );
+  }
+
+  // 3. Non-media file rows (PDF, etc.)
+  if (!singleMode) {
+    wrap.append(
+      el("div", { class: "file-chip-list" },
+        el("div", {
+          class: "file-chip",
+          onClick: () => setToast(isPhone ? "Saved train-tickets.pdf (1.4 MB)" : "Opened train-tickets.pdf from space folder")
+        },
+          el("div", { class: "file-ext-badge" }, "PDF"),
+          el("div", { class: "file-meta" },
+            el("div", { class: "file-name" }, "train-tickets.pdf"),
+            el("div", { class: "file-size" }, onDemand ? "1.4 MB · Tap to download" : "1.4 MB")
+          ),
+          svgIcon(ICONS.download)
+        )
+      )
+    );
+  }
+
+  return wrap;
+}
+
+function buildTile(item, idx, isSingle, onDemand) {
+  const tile = el("div", {
+    class: "gallery-tile" + (isSingle ? " single-tile" : ""),
+    onClick: () => {
+      if (item.isVideo) {
+        state.videoPlaying = !state.videoPlaying;
+        render();
+        return;
+      }
+      state.lightboxIdx = idx;
+      state.lightboxZoom = false;
+      render();
+    },
+    onContextmenu: (e) => {
+      e.preventDefault();
+      state.ctxTileIdx = idx;
+      state.deskSim = "ctx";
+      render();
+    }
+  },
+    el("img", { src: item.src, alt: item.name })
+  );
+
+  if (item.isVideo) {
+    if (state.videoPlaying) {
+      tile.append(
+        el("div", {
+          class: "tus-progress-pill",
+          style: { background: "rgba(15,18,22,0.9)" }
+        },
+          "Playing inline 720p MP4 · 0:12 / 0:38 (tap to pause)",
+          el("div", { class: "tus-bar-track" },
+            el("div", { class: "tus-bar-fill", style: { width: "34%" } })
+          )
+        )
+      );
+    } else {
+      tile.append(
+        el("div", { class: "video-badge-center" },
+          el("div", { class: "play-circle" },
+            svgIcon('<polygon points="5,3 14,8 5,13"/>', "")
+          )
+        ),
+        el("span", { class: "video-duration-pill" }, onDemand ? "▶ 0:38 · 14.8 MB" : "0:38")
+      );
+    }
+  } else if (onDemand && idx > 1) {
+    tile.append(
+      el("div", { class: "tap-download-overlay" },
+        el("span", { class: "tap-download-pill" }, "↓ " + item.size)
+      )
+    );
+  } else if (item.uploading && !onDemand) {
+    // Shows non-blocking tus chunk upload right on the last tile
+    tile.append(
+      el("div", { class: "tus-progress-pill" },
+        "tus chunk 2/2 · 78%",
+        el("div", { class: "tus-bar-track" },
+          el("div", { class: "tus-bar-fill", style: { width: "78%" } })
+        )
+      )
+    );
+  }
+
+  tile.append(
+    el("button", {
+      type: "button",
+      class: "tile-menu-btn",
+      title: "Save, copy, or remove",
+      onClick: (e) => {
+        e.stopPropagation();
+        state.ctxTileIdx = idx;
+        render();
+      }
+    }, "⋯")
+  );
+
+  return tile;
+}
+
+/* ---- Build Simulated CodeMirror Text ------------------------------------ */
+function buildEditorLines(isPhone) {
+  if (isPhone && state.phoneScene === "single") {
+    return el("div", { class: "cm-mock" },
+      el("div", { class: "cm-line" },
+        el("span", { class: "cm-gutter" }, "1"),
+        el("span", { class: "cm-text cm-placeholder" }, "Add a note... (picture-only notes are valid too)")
+      )
+    );
+  }
+
+  const lines = [
+    { h: true, t: "# Weekend cabin checklist" },
+    { t: "" },
+    { t: "Check stove pipe seal before dark, pack head torch and extra AA cells." },
+    { t: "Train leaves Praha hl.n. at 16:42 (coach 4, seats 31 and 32)." },
+    { t: "" },
+    { t: "- Wood shed key hangs behind the meter box" },
+    { t: "- Bring medium roast beans and hand grinder", caret: true },
+  ];
+
+  return el("div", { class: "cm-mock" },
+    lines.map((line, i) =>
+      el("div", { class: "cm-line" },
+        el("span", { class: "cm-gutter" }, String(i + 1)),
+        el("span", { class: "cm-text" + (line.h ? " cm-heading" : "") },
+          line.t,
+          line.caret ? el("span", { class: "cm-caret" }) : null
+        )
+      )
+    )
+  );
+}
+
+/* ---- Build Phone Thumb Button & Quarter-Circle Arc ---------------------- */
+function buildPhoneThumbControls(isListScreen) {
+  const frag = [];
+
+  if (state.thumbOpen) {
+    frag.push(el("div", {
+      class: "thumb-scrim",
+      onClick: () => { state.thumbOpen = false; render(); }
+    }));
+
+    // Compare Proposal A (Always 4 buttons: New, Attach, List/Back, Settings)
+    // vs Proposal B (PR #45 Round 3: 3 buttons on list where Attach replaces Back, 4 in open note)
+    let buttons;
+    if (isListScreen && state.phoneArc === "replace3") {
+      const reach = 82;
+      buttons = [
+        { angle: 90, reach, icon: ICONS.plus, label: "New note", fn: () => { state.thumbOpen = false; state.screen = "phone-note"; render(); } },
+        { angle: 45, reach, icon: ICONS.clip, label: "New with attachment", accent: true, fn: () => { state.thumbOpen = false; state.attachOpen = true; render(); } },
+        { angle: 0,  reach, icon: ICONS.gear, label: "Settings", fn: () => { state.thumbOpen = false; setToast("Opens Settings (Download files, Pictures in list)"); } },
+      ];
+    } else {
+      const reach = 104;
+      buttons = [
+        { angle: 90, reach, icon: ICONS.plus, label: "New note", fn: () => { state.thumbOpen = false; state.screen = "phone-note"; render(); } },
+        { angle: 60, reach, icon: ICONS.clip, label: isListScreen ? "New with attachment" : "Attach to note", accent: true, fn: () => { state.thumbOpen = false; state.attachOpen = true; render(); } },
+        { angle: 30, reach, icon: isListScreen ? ICONS.back : ICONS.list, label: isListScreen ? "Back to note" : "Note list", fn: () => { state.thumbOpen = false; state.screen = isListScreen ? "phone-note" : "phone-list"; render(); } },
+        { angle: 0,  reach, icon: ICONS.gear, label: "Settings", fn: () => { state.thumbOpen = false; setToast("Opens Settings (Download files, Pictures in list)"); } },
+      ];
+    }
+
+    const origin = el("div", { class: "thumb-arc-origin" },
+      buttons.map((b) => {
+        const rad = (b.angle * Math.PI) / 180;
+        const dx = -Math.cos(rad) * b.reach;
+        const dy = -Math.sin(rad) * b.reach;
+        return el("button", {
+          type: "button",
+          class: "thumb-round-btn" + (b.accent ? " accent-ring" : ""),
+          title: b.label,
+          "aria-label": b.label,
+          style: { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)` },
+          onClick: b.fn
+        }, svgIcon(b.icon, "thumb-svg"));
+      })
+    );
+    frag.push(origin);
+  }
+
+  frag.push(
+    el("button", {
+      type: "button",
+      class: "phone-fab",
+      title: "Thumb menu",
+      "aria-expanded": String(state.thumbOpen),
+      onClick: () => {
+        state.attachOpen = false;
+        state.ctxTileIdx = null;
+        state.thumbOpen = !state.thumbOpen;
+        render();
+      }
+    }, svgIcon(state.thumbOpen ? ICONS.close : ICONS.menu, "thumb-svg"))
+  );
+
+  return frag;
+}
+
+/* ---- Build Attach Picker (Sheet vs Popover) ----------------------------- */
+function buildAttachPicker(isPhone) {
+  const pick = (what) => {
+    state.attachOpen = false;
+    if (what === "voice") {
+      if (isPhone) state.phoneScene = "recording";
+      startFakeRecording();
+      render();
+      return;
+    }
+    setToast(what);
+  };
+
+  if (isPhone && state.phonePicker === "sheet") {
+    return [
+      el("div", { class: "thumb-scrim", onClick: () => { state.attachOpen = false; render(); } }),
+      el("div", { class: "attach-sheet", role: "dialog", "aria-label": "Attach to note" },
+        el("div", { class: "sheet-quick-grid" },
+          el("button", { type: "button", class: "sheet-tile-btn", onClick: () => pick("Opened phone camera") },
+            svgIcon(ICONS.camera, "thumb-svg"), "Camera"
+          ),
+          el("button", { type: "button", class: "sheet-tile-btn", onClick: () => pick("Opened photo and video picker (720p + 2500px)") },
+            svgIcon(ICONS.photo, "thumb-svg"), "Photos"
+          )
+        ),
+        el("button", { type: "button", class: "sheet-list-btn", onClick: () => pick("voice") },
+          svgIcon(ICONS.mic, "act-icon"), "Voice memo", el("span", { class: "sheet-hint" }, "up to 5 min")
+        ),
+        el("button", { type: "button", class: "sheet-list-btn", onClick: () => pick("Pasted image from clipboard") },
+          svgIcon(ICONS.paste, "act-icon"), "Paste picture", el("span", { class: "sheet-hint" }, "clipboard")
+        ),
+        el("button", { type: "button", class: "sheet-list-btn", onClick: () => pick("Opened system file picker (50 MB max)") },
+          svgIcon(ICONS.file, "act-icon"), "File", el("span", { class: "sheet-hint" }, "PDF, ZIP, any")
+        )
+      )
+    ];
+  }
+
+  const posClass = isPhone
+    ? "phone-pos"
+    : (state.deskBtn === "sidebar" ? "desktop-left" : "desktop-right");
+
+  return [
+    el("div", {
+      class: "thumb-scrim",
+      style: { background: isPhone ? "rgba(0,0,0,0.42)" : "transparent" },
+      onClick: () => { state.attachOpen = false; render(); }
+    }),
+    el("div", { class: `attach-popover ${posClass}`, role: "menu" },
+      isPhone ? el("button", { type: "button", class: "pop-item", onClick: () => pick("Opened phone camera") },
+        svgIcon(ICONS.camera), "Camera"
+      ) : null,
+      el("button", { type: "button", class: "pop-item", onClick: () => pick("Opened photo and video picker") },
+        svgIcon(ICONS.photo), isPhone ? "Photo or video" : "Photos or videos..."
+      ),
+      el("button", { type: "button", class: "pop-item", onClick: () => pick("voice") },
+        svgIcon(ICONS.mic), "Voice memo"
+      ),
+      el("button", { type: "button", class: "pop-item", onClick: () => pick("Pasted picture from clipboard") },
+        svgIcon(ICONS.paste), "Paste picture",
+        !isPhone ? el("span", { class: "sheet-hint" }, "Ctrl+V") : null
+      ),
+      el("div", { class: "pop-sep" }),
+      el("button", { type: "button", class: "pop-item", onClick: () => pick("Opened file picker (up to 50 MB)") },
+        svgIcon(ICONS.file), isPhone ? "File" : "Attach file..."
+      )
+    )
+  ];
+}
+
+/* ---- Build Tile Context Menu (Long-press on Phone / Right-click Desktop) - */
+function buildTileContextMenu(isPhone) {
+  const idx = state.ctxTileIdx ?? 0;
+  const item = idx < PHOTOS.length ? PHOTOS[idx] : VIDEO_ITEM;
+  const closeCtx = () => {
+    state.ctxTileIdx = null;
+    if (state.deskSim === "ctx") state.deskSim = "normal";
+    render();
+  };
+
+  return [
+    el("div", {
+      class: "thumb-scrim",
+      style: { background: isPhone ? "rgba(0,0,0,0.45)" : "rgba(0,0,0,0.15)" },
+      onClick: closeCtx
+    }),
+    el("div", {
+      class: "attach-popover " + (isPhone ? "phone-pos" : ""),
+      style: isPhone ? {} : { left: "380px", top: "170px" }
+    },
+      el("div", {
+        style: { padding: "5px 10px 4px", fontSize: "11px", color: "#8895A3", borderBottom: "1px solid rgba(255,255,255,0.07)", marginBottom: "3px" }
+      }, `${item.name} (${item.size})`),
+      !isPhone ? el("button", {
+        type: "button",
+        class: "pop-item",
+        onClick: () => { closeCtx(); setToast(`Opened ${item.name} in system viewer`); }
+      }, svgIcon(ICONS.photo), "Open in default app") : null,
+      !isPhone ? el("button", {
+        type: "button",
+        class: "pop-item",
+        onClick: () => { closeCtx(); setToast("Highlighted file inside 2026-12-20-09-18-weekend-cabin-checklist/"); }
+      }, svgIcon(ICONS.folder), "Show in space folder") : null,
+      !item.isVideo ? el("button", {
+        type: "button",
+        class: "pop-item",
+        onClick: () => { closeCtx(); setToast("Copied image as PNG to clipboard"); }
+      }, svgIcon(ICONS.paste), "Copy image") : null,
+      el("button", {
+        type: "button",
+        class: "pop-item",
+        onClick: () => { closeCtx(); setToast(`Saved ${item.name}`); }
+      }, svgIcon(ICONS.download), isPhone ? "Save to device" : "Save as..."),
+      el("div", { class: "pop-sep" }),
+      el("button", {
+        type: "button",
+        class: "pop-item pop-danger",
+        onClick: () => {
+          state.removedCount = Math.min(8, state.removedCount + 1);
+          state.ctxTileIdx = null;
+          if (state.deskSim === "ctx") state.deskSim = "normal";
+          state.toastText = `Removed ${item.name}`;
+          render();
+        }
+      }, svgIcon(ICONS.trash), "Remove from note")
+    )
+  ];
+}
+
+/* ---- Build Full-Screen Black Lightbox Viewer ---------------------------- */
+function buildLightbox(isPhone) {
+  const photos = PHOTOS.slice(0, Math.max(1, PHOTOS.length - state.removedCount));
+  const idx = Math.max(0, Math.min(state.lightboxIdx ?? 0, photos.length - 1));
+  const photo = photos[idx];
+
+  return el("div", { class: "lightbox", role: "dialog", "aria-label": "Image viewer" },
+    el("div", { class: "lb-top" },
+      el("span", { class: "lb-counter" }, `${idx + 1} / ${photos.length}`),
+      el("div", { class: "lb-actions" },
+        el("button", {
+          type: "button",
+          class: "lb-btn lb-danger",
+          onClick: () => {
+            state.removedCount = Math.min(8, state.removedCount + 1);
+            state.lightboxIdx = null;
+            state.toastText = `Removed ${photo.name}`;
+            render();
+          }
+        }, "Remove"),
+        el("button", {
+          type: "button",
+          class: "lb-btn",
+          onClick: () => setToast("Copied PNG to clipboard")
+        }, "Copy"),
+        isPhone ? el("button", {
+          type: "button",
+          class: "lb-btn",
+          onClick: () => setToast("Opened native phone Share sheet")
+        }, "Share") : null,
+        el("button", {
+          type: "button",
+          class: "lb-btn",
+          onClick: () => setToast(`Saved ${photo.name} (${photo.size})`)
+        }, "Save"),
+        el("button", {
+          type: "button",
+          class: "lb-btn",
+          onClick: () => { state.lightboxIdx = null; render(); }
+        }, "✕")
+      )
+    ),
+    el("div", { class: "lb-stage" },
+      idx > 0 ? el("button", {
+        type: "button",
+        class: "lb-nav prev",
+        onClick: () => { state.lightboxIdx = idx - 1; state.lightboxZoom = false; render(); }
+      }, "‹") : null,
+      el("img", {
+        src: photo.src,
+        alt: photo.name,
+        class: state.lightboxZoom ? "zoomed" : "",
+        title: "Double-tap or click to toggle zoom",
+        onClick: () => { state.lightboxZoom = !state.lightboxZoom; render(); }
+      }),
+      idx < photos.length - 1 ? el("button", {
+        type: "button",
+        class: "lb-nav next",
+        onClick: () => { state.lightboxIdx = idx + 1; state.lightboxZoom = false; render(); }
+      }, "›") : null
+    ),
+    el("div", { class: "lb-bottom" },
+      el("span", {}, `${photo.name} · ${photo.dim} · ${photo.size} (EXIF kept)`),
+      el("span", {}, isPhone ? "Swipe left/right · Pull down to close" : "Arrow keys · Esc to close")
+    )
+  );
+}
+
+/* ---- Build Live Voice Recorder Bar -------------------------------------- */
+function buildRecorderBar() {
+  const mm = String(Math.floor(state.recSeconds / 60));
+  const ss = String(state.recSeconds % 60).padStart(2, "0");
+  return el("div", { class: "recorder-bar" },
+    el("span", { class: "rec-dot" }),
+    el("span", { class: "rec-timer" }, `${mm}:${ss}`),
+    el("div", { class: "rec-live-bars" },
+      VOICE_PEAKS.slice(0, 24).map((v, i) => {
+        const wave = ((i + state.recSeconds) % 5) * 0.14;
+        return el("span", {
+          class: "v-bar played",
+          style: { height: `${Math.min(24, Math.round(5 + (v * 0.7 + wave) * 20))}px` }
+        });
+      })
+    ),
+    el("button", {
+      type: "button",
+      class: "rec-cancel-btn",
+      onClick: () => {
+        stopFakeRecording();
+        if (state.phoneScene === "recording") state.phoneScene = "rich";
+        setToast("Discarded recording");
+      }
+    }, "Discard"),
+    el("button", {
+      type: "button",
+      class: "rec-save-btn",
+      onClick: () => {
+        stopFakeRecording();
+        if (state.phoneScene === "recording") state.phoneScene = "rich";
+        setToast("Saved voice memo (0:" + ss + ")");
+      }
+    }, "Save")
+  );
+}
+
+function startFakeRecording() {
+  stopFakeRecording();
+  state.recSeconds = 14;
+  recTimer = setInterval(() => {
+    state.recSeconds = (state.recSeconds + 1) % 300;
+    render();
+  }, 1000);
+}
+
+function stopFakeRecording() {
+  if (recTimer) {
+    clearInterval(recTimer);
+    recTimer = null;
+  }
+}
+
+function toggleVoicePlay() {
+  state.voicePlaying = !state.voicePlaying;
+  if (playTimer) { clearInterval(playTimer); playTimer = null; }
+  if (state.voicePlaying) {
+    playTimer = setInterval(() => {
+      state.voiceProgress += 0.05;
+      if (state.voiceProgress >= 1) {
+        state.voiceProgress = 0;
+        state.voicePlaying = false;
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      render();
+    }, 350);
+  }
+  render();
+}
+
+/* ---- Render Phone: Open Note -------------------------------------------- */
+function renderPhoneNote() {
+  const isRec = state.phoneScene === "recording";
+
+  const editorHost = el("div", { class: "editor-host" },
+    el("div", { class: "editor-scroll" },
+      buildNoteMediaHeader(true),
+      buildEditorLines(true)
+    )
+  );
+
+  if (isRec) {
+    editorHost.append(el("div", { class: "phone-recorder-dock" }, buildRecorderBar()));
+  } else {
+    editorHost.append(...buildPhoneThumbControls(false));
+  }
+
+  if (state.attachOpen) editorHost.append(...buildAttachPicker(true));
+  if (state.ctxTileIdx !== null) editorHost.append(...buildTileContextMenu(true));
+  if (state.lightboxIdx !== null) editorHost.append(buildLightbox(true));
+  if (state.toastText) editorHost.append(buildToast());
+
+  const frame = el("div", { class: "frame phone-frame" },
+    el("div", { class: "phone-status-strip in-note" },
+      el("span", {}, "09:41"),
+      el("span", {}, "personal · synced"),
+      el("span", {}, "5G · 92%")
+    ),
+    el("div", { class: "vrtti-app" }, editorHost)
+  );
+
+  const notes = el("aside", { class: "side-notes" },
+    el("div", { class: "note-card", style: { "--accent": "#F9AE58" } },
+      el("h3", {}, "Try It Live"),
+      el("p", {}, "Tap the bottom-right thumb button (three lines) to fan out the round buttons, then tap the highlighted paperclip."),
+      el("p", {}, "Tap any photo for the full-screen viewer, tap the 0:38 video tile to play inline, or tap ▶ on the voice memo.")
+    ),
+    el("div", { class: "note-card", style: { "--accent": "#6699CC" } },
+      el("h3", {}, "Choice 1: Thumb Arc"),
+      el("p", {}, state.phoneArc === "always4"
+        ? "Proposal A keeps all 4 buttons (New, Attach, List/Back, Settings) in fixed angles on both screens so muscle memory never shifts."
+        : "Proposal B (Nov Round 3) uses 3 buttons on the list screen (Attach replaces Back) and 4 buttons inside an open note.")
+    ),
+    el("div", { class: "note-card", style: { "--accent": "#99C794" } },
+      el("h3", {}, "Choice 2: Attach Picker"),
+      el("p", {}, state.phonePicker === "sheet"
+        ? "Proposal A opens a thumb-zone bottom sheet with big Camera and Photos tiles right where your thumb rests."
+        : "Proposal B opens vrtti's compact corner menu right above the thumb button.")
+    )
+  );
+
+  return [
+    el("div", { class: "frame-wrap", style: { width: "auto" } }, frame),
+    notes
+  ];
+}
+
+/* ---- Render Phone: Note List -------------------------------------------- */
+function renderPhoneList() {
+  const list = el("ul", { class: "buffer-list" },
+    PHONE_NOTES.map((n, idx) => {
+      const row = el("li", {
+        class: "phone-row" + (idx === 0 ? " active" : ""),
+        onClick: () => { state.screen = "phone-note"; syncBar(); render(); }
+      },
+        el("div", { class: "phone-row-top" },
+          el("span", { class: "space-dot", style: { background: n.spaceColor } }),
+          el("span", { class: "phone-row-title" + (n.untitledMedia ? " untitled-media" : "") }, n.title),
+          el("span", { class: "phone-row-time" }, n.time)
+        )
+      );
+
+      if (n.preview) {
+        row.append(el("div", { class: "phone-row-preview" }, n.preview));
+      }
+
+      // Media indicator: either Round 3 thumbnail strip (4 + stack of 3 + count) or compact mark
+      const mediaAll = [...n.photos, ...(n.video ? [n.video] : [])];
+      const hasAny = mediaAll.length > 0 || n.voice || n.files.length > 0;
+
+      if (hasAny) {
+        if (state.listMode === "badge") {
+          const parts = [];
+          if (mediaAll.length) parts.push(`${mediaAll.length} media`);
+          if (n.voice) parts.push(`voice ${n.voice}`);
+          if (n.files.length) parts.push(`${n.files.length} file`);
+          row.append(
+            el("div", { class: "phone-thumb-strip" },
+              el("span", { class: "mini-chip" }, svgIcon(ICONS.clip), parts.join(" · "))
+            )
+          );
+        } else {
+          const strip = el("div", { class: "phone-thumb-strip" });
+          if (n.voice) {
+            strip.append(el("span", { class: "mini-chip" }, "▶ " + n.voice));
+          }
+          const firstFour = mediaAll.slice(0, 4);
+          const stackThree = mediaAll.slice(4, 7);
+          const extraCount = Math.max(0, mediaAll.length - 4);
+
+          for (const m of firstFour) {
+            strip.append(
+              el("div", { class: "mini-thumb" },
+                el("img", { src: m.src, alt: "" }),
+                m.isVideo ? el("div", { class: "mini-play-mark" }, svgIcon('<polygon points="5,3 14,8 5,13"/>', "")) : null
+              )
+            );
+          }
+
+          if (stackThree.length > 0) {
+            strip.append(
+              el("div", { class: "mini-stack" },
+                stackThree.map((m) =>
+                  el("div", { class: "mini-stack-card" }, el("img", { src: m.src, alt: "" }))
+                )
+              )
+            );
+          }
+
+          if (extraCount > 0) {
+            strip.append(el("span", { class: "mini-count" }, `+${extraCount}`));
+          }
+
+          for (const f of n.files) {
+            strip.append(el("span", { class: "mini-chip" }, f.ext.toUpperCase()));
+          }
+
+          row.append(strip);
+        }
+      }
+
+      row.append(
+        el("button", {
+          type: "button",
+          class: "phone-row-more",
+          onClick: (e) => {
+            e.stopPropagation();
+            setToast(`Row menu for "${n.title}"`);
+          }
+        }, "⋯")
+      );
+      return row;
+    })
+  );
+
+  const sidebar = el("aside", { class: "vrtti-sidebar" },
+    el("div", { class: "sidebar-heading-row", style: { paddingTop: "12px" } },
+      el("h2", { class: "sidebar-heading" }, "Open (5)")
+    ),
+    el("div", { class: "sidebar-scroll" }, list),
+    el("div", { class: "bottom-bar" },
+      el("div", { class: "space-badges" },
+        el("span", { class: "space-pill" }, el("span", { class: "space-dot", style: { background: "#F9AE58" } }), "personal · 14"),
+        el("span", { class: "space-pill" }, el("span", { class: "space-dot", style: { background: "#6699CC" } }), "work · 6")
+      )
+    ),
+    el("button", {
+      type: "button",
+      class: "phone-search-pill",
+      onClick: () => setToast("Opens Find in files")
+    }, svgIcon(ICONS.search), "search")
+  );
+
+  const app = el("div", { class: "vrtti-app" },
+    sidebar,
+    ...buildPhoneThumbControls(true)
+  );
+
+  if (state.attachOpen) app.append(...buildAttachPicker(true));
+  if (state.toastText) app.append(buildToast());
+
+  const frame = el("div", { class: "frame phone-frame" },
+    el("div", { class: "phone-status-strip" },
+      el("span", {}, "09:41"),
+      el("span", {}, "vrtti · notes"),
+      el("span", {}, "5G · 92%")
+    ),
+    app
+  );
+
+  const notes = el("aside", { class: "side-notes" },
+    el("div", { class: "note-card", style: { "--accent": "#F9AE58" } },
+      el("h3", {}, "Confirmed List Strip"),
+      el("p", {}, "Rows with pictures show the first 4 thumbnails, up to 3 stacked behind them, and the total extra count (+7 here, or +4 after stack)."),
+      el("p", {}, "Picture-only notes need no title: row 2 shows \"3 pictures\" automatically.")
+    ),
+    el("div", { class: "note-card", style: { "--accent": "#5FB4B4" } },
+      el("h3", {}, "Fast Capture From List"),
+      el("p", {}, "Tap the thumb button and tap the paperclip to start a fresh note directly with Camera, Photos, or Voice memo (plus Android \"Share to vrtti\" from other apps).")
+    )
+  );
+
+  return [
+    el("div", { class: "frame-wrap", style: { width: "auto" } }, frame),
+    notes
+  ];
+}
+
+/* ---- Render Desktop Native Shell ---------------------------------------- */
+function renderDesktop() {
+  if (state.deskSim === "ctx" && state.ctxTileIdx === null) state.ctxTileIdx = 0;
+  if (state.deskSim !== "ctx" && state.ctxTileIdx !== null && state.screen === "desktop") {
+    // allow manual tile click too
+  }
+
+  const sidebarTop = el("div", { class: "sidebar-top" },
+    el("button", { type: "button", class: "btn-hamburger", title: "Hide sidebar (Alt+B)" }, "☰"),
+    el("button", {
+      type: "button",
+      class: "btn-new-main",
+      title: "New note in personal (Alt+N)",
+      onClick: () => setToast("Created new note in personal")
+    },
+      el("span", { class: "btn-plus" }, "+"),
+      el("span", { class: "btn-sub" }, "personal")
+    ),
+    el("button", {
+      type: "button",
+      class: "btn-new-local",
+      title: "New local note",
+      onClick: () => setToast("Created new local note")
+    },
+      el("span", { class: "btn-plus" }, "+"),
+      el("span", { class: "btn-sub" }, "local")
+    ),
+    state.deskBtn === "sidebar" ? el("button", {
+      type: "button",
+      class: "btn-top-attach",
+      title: "Attach to open note (Ctrl+Shift+A)",
+      onClick: () => { state.attachOpen = !state.attachOpen; render(); }
+    },
+      svgIcon(ICONS.clip),
+      el("span", { class: "btn-sub" }, "attach")
+    ) : null
+  );
+
+  const sidebar = el("aside", { class: "vrtti-sidebar" },
+    sidebarTop,
+    el("div", { class: "open-actions" },
+      el("button", { type: "button", onClick: () => setToast("Find in files (Ctrl+Shift+F)") }, svgIcon(ICONS.search), "search"),
+      el("button", { type: "button", onClick: () => setToast("Open file from disk") }, svgIcon(ICONS.file), "file"),
+      el("button", { type: "button", onClick: () => setToast("Open archive folder (reads sibling trip/ galleries!)") }, svgIcon(ICONS.folder), "folder")
+    ),
+    el("div", { class: "sidebar-scroll" },
+      el("div", { class: "sidebar-heading-row" }, el("h2", { class: "sidebar-heading" }, "Open")),
+      el("ul", { class: "buffer-list" },
+        PHONE_NOTES.map((n, i) => {
+          const count = n.photos.length + (n.video ? 1 : 0) + (n.voice ? 1 : 0) + n.files.length;
+          return el("li", {
+            class: "desktop-row" + (i === 0 ? " active" : ""),
+            onClick: () => setToast(`Switched to "${n.title}"`)
+          },
+            el("span", { class: "space-dot", style: { background: n.spaceColor } }),
+            el("span", { class: "row-title" + (n.untitledMedia ? " muted-title" : "") }, n.title),
+            count > 0 ? el("span", { class: "row-attach-pill", title: `${count} attachments` },
+              svgIcon(ICONS.clip), String(count)
+            ) : null
+          );
+        })
+      ),
+      el("div", { class: "folder-tree" },
+        el("div", { class: "sidebar-heading-row" }, el("h2", { class: "sidebar-heading" }, "Archive Folder (Local Disk)")),
+        el("div", { class: "tree-item" }, svgIcon(ICONS.file), "2026-11-08-autumn-hike.md", el("span", { class: "tree-tag" }, "📎 6")),
+        el("div", { class: "tree-item sub" }, svgIcon(ICONS.folder), "2026-11-08-autumn-hike/", el("span", { class: "tree-tag" }, "paired")),
+        el("div", { class: "tree-item" }, svgIcon(ICONS.file), "2026-10-19-tax-notes.md")
+      )
+    ),
+    el("div", { class: "bottom-bar" },
+      el("div", { class: "space-badges" },
+        el("span", { class: "space-pill" }, el("span", { class: "space-dot", style: { background: "#F9AE58" } }), "personal"),
+        el("span", { class: "space-pill" }, el("span", { class: "space-dot", style: { background: "#6699CC" } }), "work")
+      ),
+      el("button", {
+        type: "button",
+        class: "btn-hamburger",
+        style: { height: "28px", flex: "0 0 28px" },
+        title: "Settings",
+        onClick: () => setToast("Settings: Space folder, Download files, Keep original")
+      }, svgIcon(ICONS.gear))
+    )
+  );
+
+  const editorHost = el("main", { class: "editor-host" },
+    state.deskBtn === "corner" ? el("div", { class: "desktop-corner-bar" },
+      el("button", {
+        type: "button",
+        class: "corner-attach-btn",
+        title: "Attach files or voice memo (Ctrl+Shift+A), or paste / drop files anywhere",
+        onClick: () => { state.attachOpen = !state.attachOpen; render(); }
+      }, svgIcon(ICONS.clip), "Attach")
+    ) : null,
+    el("div", { class: "editor-scroll" },
+      recTimer ? el("div", { style: { maxWidth: "450px", marginBottom: "12px" } }, buildRecorderBar()) : null,
+      buildNoteMediaHeader(false),
+      buildEditorLines(false)
+    )
+  );
+
+  if (state.deskSim === "drop") {
+    editorHost.append(
+      el("div", { class: "drop-overlay" },
+        svgIcon(ICONS.clip, "thumb-svg"),
+        el("div", { class: "drop-title" }, "Drop files to attach to \"Weekend cabin checklist\""),
+        el("div", { class: "drop-sub" }, "Photos shrink to 2500 px · Videos compress to 720p MP4 · Saved into weekend-cabin-checklist/")
+      )
+    );
+  }
+
+  const app = el("div", { class: "vrtti-app" }, sidebar, editorHost);
+
+  if (state.attachOpen) app.append(...buildAttachPicker(false));
+  if (state.ctxTileIdx !== null || state.deskSim === "ctx") app.append(...buildTileContextMenu(false));
+  if (state.lightboxIdx !== null) app.append(buildLightbox(false));
+
+  const frame = el("div", { class: "frame desktop-frame" },
+    app,
+    el("footer", { class: "statusbar" },
+      el("span", {}, "desktop-linux"),
+      el("span", {}, "Line 7, Column 44 · 38 words"),
+      el("span", { class: "status-pill" }, "13 files · 19.4 MB (folder: plain)"),
+      el("span", { class: "status-spacer" }),
+      el("span", {}, "100%"),
+      el("span", {}, "cs  en"),
+      el("span", { class: "status-ok" }, "✓")
+    )
+  );
+
+  if (state.toastText) frame.append(buildToast());
+
+  return [el("div", { class: "frame-wrap" }, frame)];
+}
+
+/* ---- Toast with Undo ---------------------------------------------------- */
+function buildToast() {
+  const canUndo = state.toastText && state.toastText.startsWith("Removed ");
+  return el("div", { class: "toast-notice" },
+    el("span", {}, state.toastText),
+    canUndo ? el("button", {
+      type: "button",
+      class: "toast-undo-btn",
+      onClick: () => {
+        state.removedCount = Math.max(0, state.removedCount - 1);
+        state.toastText = null;
+        render();
+      }
+    }, "Undo") : null,
+    el("button", {
+      type: "button",
+      style: { border: 0, background: "transparent", color: "#8E9AA6", cursor: "pointer" },
+      onClick: () => { state.toastText = null; render(); }
+    }, "✕")
+  );
+}
+
+/* ---- Render 4 Open UI Decisions Summary --------------------------------- */
+function renderDecisions() {
+  const jump = ( patch ) => {
+    Object.assign(state, patch);
+    syncBar();
+    render();
+  };
+
+  return el("div", { class: "doc-wrap" },
+    el("h1", {}, "Four Open UI Choices to Pick"),
+    el("p", { class: "doc-lead" },
+      "Everything from your November rounds (top Signal/Yap gallery, 4 + stack + count phone list strip, full-screen viewer actions, voice player above photos) and today's storage design (Option A trip.md + trip/, tus chunked uploads, 720p WebCodecs + 2500 px EXIF) is in place. These four UI details have two good options each."
+    ),
+    el("div", { class: "decision-grid" },
+      el("div", { class: "decision-card", style: { "--accent": "#F9AE58" } },
+        el("h2", {}, "1. Phone Thumb Arc: 4 Fixed Buttons vs 3 on List"),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option A: Always 4 buttons (New, Attach, List/Back, Settings)"),
+          el("p", {}, "Every button keeps the exact same angle on both the note screen and the list screen. You never lose \"Back to open note\" when you peek at the list.")
+        ),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option B: 3 buttons on list (Attach replaces Back), 4 in open note"),
+          el("p", {}, "From November Round 3. Shorter 82 px thumb reach on the list screen, though button angles shift between screens.")
+        ),
+        el("button", {
+          type: "button",
+          class: "try-btn",
+          onClick: () => jump({ screen: "phone-list", thumbOpen: true })
+        }, "Compare on Phone List ->")
+      ),
+
+      el("div", { class: "decision-card", style: { "--accent": "#99C794" } },
+        el("h2", {}, "2. Phone Attach Menu: Bottom Sheet vs Corner Menu"),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option A: Thumb-zone Bottom Sheet"),
+          el("p", {}, "Side-by-side Camera and Photos tiles at the bottom edge plus Voice memo, Paste picture, and File rows. Feels native on iOS and Android.")
+        ),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option B: Compact Corner Menu"),
+          el("p", {}, "Uses vrtti's existing floating menu directly above the thumb button. Smaller visual footprint.")
+        ),
+        el("button", {
+          type: "button",
+          class: "try-btn",
+          onClick: () => jump({ screen: "phone-note", attachOpen: true, thumbOpen: false })
+        }, "Compare on Phone Note ->")
+      ),
+
+      el("div", { class: "decision-card", style: { "--accent": "#6699CC" } },
+        el("h2", {}, "3. Desktop Attach Button Placement"),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option A: Quiet \"Attach\" button at top-right of the open note"),
+          el("p", {}, "Since PR #64, the sidebar header already splits into [+ personal] and [+ local] (both create a new note). Keeping Attach inside the open note avoids mixing \"new note\" and \"edit current note\" in one bar.")
+        ),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option B: Third button next to + in sidebar header"),
+          el("p", {}, "From November Round 3. Puts [☰] [+ personal] [+ local] [📎] together at the top-left.")
+        ),
+        el("button", {
+          type: "button",
+          class: "try-btn",
+          onClick: () => jump({ screen: "desktop", attachOpen: false })
+        }, "Compare on Desktop ->")
+      ),
+
+      el("div", { class: "decision-card", style: { "--accent": "#C695C6" } },
+        el("h2", {}, "4. Desktop Gallery Size & Collapse"),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option A: Compact 384 px grid + collapsible summary line"),
+          el("p", {}, "Matches Signal and Yap proportions so 10 photos do not push your note text off a desktop monitor. One click collapses all media into a single summary line.")
+        ),
+        el("div", { class: "opt-box" },
+          el("strong", {}, "Option B / C: Wide 660 px grid or single-row Filmstrip"),
+          el("p", {}, "Wide 660 px shows larger document scans inline; Filmstrip keeps every note to one 104 px strip.")
+        ),
+        el("button", {
+          type: "button",
+          class: "try-btn",
+          onClick: () => jump({ screen: "desktop", deskWidth: "wide" })
+        }, "Compare Gallery Layouts ->")
+      )
+    )
+  );
+}
+
+/* ---- Sync Top Bar & Render ---------------------------------------------- */
+function syncBar() {
+  const s = state.screen;
+  document.querySelectorAll("[data-screen]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.screen === s)));
+  document.querySelectorAll("[data-arc]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.arc === state.phoneArc)));
+  document.querySelectorAll("[data-picker]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.picker === state.phonePicker)));
+  document.querySelectorAll("[data-scene]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.scene === state.phoneScene)));
+  document.querySelectorAll("[data-listmode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.listmode === state.listMode)));
+  document.querySelectorAll("[data-deskbtn]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.deskbtn === state.deskBtn)));
+  document.querySelectorAll("[data-deskwidth]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.deskwidth === state.deskWidth)));
+  document.querySelectorAll("[data-desksim]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.desksim === state.deskSim)));
+
+  const isPhone = s === "phone-note" || s === "phone-list";
+  document.getElementById("ctrl-phone-arc").hidden = !isPhone;
+  document.getElementById("ctrl-phone-picker").hidden = !isPhone;
+  document.getElementById("ctrl-phone-scene").hidden = s !== "phone-note";
+  document.getElementById("ctrl-list-mode").hidden = s !== "phone-list";
+
+  const isDesk = s === "desktop";
+  document.getElementById("ctrl-desk-btn").hidden = !isDesk;
+  document.getElementById("ctrl-desk-width").hidden = !isDesk;
+  document.getElementById("ctrl-desk-sim").hidden = !isDesk;
+}
+
+function render() {
+  const stage = document.getElementById("stage");
+  stage.classList.toggle("scroll-doc", state.screen === "decisions");
+
+  if (state.screen === "phone-note") {
+    stage.replaceChildren(...renderPhoneNote());
+  } else if (state.screen === "phone-list") {
+    stage.replaceChildren(...renderPhoneList());
+  } else if (state.screen === "desktop") {
+    stage.replaceChildren(...renderDesktop());
+  } else {
+    stage.replaceChildren(renderDecisions());
+  }
+}
+
+/* ---- Wire Review Bar Events --------------------------------------------- */
+document.querySelectorAll("[data-screen]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.screen = b.dataset.screen;
+    state.thumbOpen = false;
+    state.attachOpen = false;
+    state.lightboxIdx = null;
+    state.ctxTileIdx = null;
+    state.toastText = null;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-arc]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.phoneArc = b.dataset.arc;
+    state.thumbOpen = true;
+    state.attachOpen = false;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-picker]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.phonePicker = b.dataset.picker;
+    state.attachOpen = true;
+    state.thumbOpen = false;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-scene]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.phoneScene = b.dataset.scene;
+    state.thumbOpen = false;
+    state.attachOpen = false;
+    if (state.phoneScene === "recording") startFakeRecording();
+    else stopFakeRecording();
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-listmode]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.listMode = b.dataset.listmode;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-deskbtn]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.deskBtn = b.dataset.deskbtn;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-deskwidth]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.deskWidth = b.dataset.deskwidth;
+    state.mediaCollapsed = false;
+    syncBar();
+    render();
+  });
+});
+
+document.querySelectorAll("[data-desksim]").forEach((b) => {
+  b.addEventListener("click", () => {
+    state.deskSim = b.dataset.desksim;
+    state.ctxTileIdx = state.deskSim === "ctx" ? 0 : null;
+    syncBar();
+    render();
+  });
+});
+
+document.addEventListener("keydown", (e) => {
+  if (state.lightboxIdx !== null) {
+    if (e.key === "Escape") { state.lightboxIdx = null; render(); }
+    if (e.key === "ArrowRight") { state.lightboxIdx = Math.min(9, state.lightboxIdx + 1); render(); }
+    if (e.key === "ArrowLeft") { state.lightboxIdx = Math.max(0, state.lightboxIdx - 1); render(); }
+  }
+});
+
+syncBar();
+render();
+</script>
+</body>
+</html>
