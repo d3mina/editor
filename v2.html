@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vrtti: How Notes and Attachments Work</title>
+<style>
+:root {
+  --page-bg:             #14171B;
+  --card-bg:             #1B1F25;
+  --card-line:           #2C333D;
+  --st-background:       #303841;
+  --st-foreground:       #D8DEE9;
+  --st-caret:            #F9AE58;
+  --st-gutter-fg:        #647382;
+  --st-hint-fg:          #8D99A6;
+  --st-ui-bg:            #2E3238;
+  --st-sidebar-bg:       #22262A;
+  --st-sidebar-selected: #393F46;
+  --st-sidebar-label:    #CCCCCC;
+  --st-sidebar-heading:  #E6E6E6;
+  --st-danger:           #EC5F67;
+  --st-ok:               #99C794;
+  --st-blue:             #6699CC;
+  --st-mono:             Consolas, Menlo, "DejaVu Sans Mono", "Cascadia Mono", monospace;
+  --st-sans:             system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--page-bg);
+  color: #DCE2EA;
+  font-family: var(--st-sans);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+}
+
+header.intro {
+  margin-bottom: 32px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--card-line);
+}
+
+header.intro h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 650;
+  color: #F0F4F8;
+}
+
+header.intro p {
+  margin: 0;
+  max-width: 72ch;
+  color: #A6B1BE;
+  font-size: 15px;
+}
+
+section.block {
+  margin-top: 40px;
+}
+
+section.block h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 650;
+  color: #F0F4F8;
+}
+
+.section-sub {
+  margin: 0 0 18px;
+  max-width: 76ch;
+  color: #9DA8B6;
+  font-size: 14px;
+}
+
+kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #252B33;
+  border: 1px solid #3D4652;
+  font-family: var(--st-mono);
+  font-size: 12px;
+  color: #E6EDF5;
+}
+
+code {
+  font-family: var(--st-mono);
+  font-size: 12.5px;
+  background: #232830;
+  padding: 1px 5px;
+  border-radius: 3px;
+  color: #DCE3EC;
+}
+
+/* ---- 3-Column Visual Grids ---------------------------------------------- */
+.three-up {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 960px) {
+  .three-up {
+    grid-template-columns: 1fr;
+    max-width: 420px;
+  }
+}
+
+.demo-col {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.col-caption {
+  font-size: 13px;
+  color: #AAB5C2;
+}
+
+.col-caption strong {
+  display: block;
+  color: #EBF0F5;
+  font-size: 13.5px;
+  margin-bottom: 2px;
+}
+
+/* ---- Mini Editor / Phone Mockups (Exact vrtti Mariana tokens) ----------- */
+.mini-editor {
+  background: var(--st-background);
+  border: 1px solid #39424D;
+  border-radius: 8px;
+  overflow: hidden;
+  font-family: var(--st-mono);
+  font-size: 13px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+.mini-scroll {
+  padding: 14px 14px 18px;
+  min-height: 290px;
+  display: flex;
+  flex-direction: column;
+}
+
+.cm-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.58;
+  color: var(--st-foreground);
+}
+
+.cm-row {
+  display: flex;
+  gap: 10px;
+}
+
+.cm-num {
+  flex: 0 0 18px;
+  text-align: right;
+  color: var(--st-gutter-fg);
+  font-size: 12px;
+  user-select: none;
+}
+
+.cm-txt {
+  flex: 1;
+  min-width: 0;
+}
+
+.cm-h1 {
+  color: var(--st-blue);
+  font-weight: 700;
+}
+
+.cm-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  background: var(--st-caret);
+  margin-left: 1px;
+}
+
+.cm-hint {
+  color: var(--st-gutter-fg);
+}
+
+/* Divider showing boundary between attachment tray and text editor */
+.note-gallery-tray {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.photo-single {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  max-width: 260px;
+  aspect-ratio: 16 / 10;
+  background: var(--st-sidebar-bg);
+}
+
+.photo-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  border-radius: 6px;
+  overflow: hidden;
+  max-width: 260px;
+}
+
+.photo-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.tile {
+  position: relative;
+  aspect-ratio: 1;
+  background: var(--st-sidebar-bg);
+  overflow: hidden;
+}
+
+.tile svg,
+.photo-single svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.scrolled-away-banner {
+  margin: -14px -14px 10px;
+  padding: 5px 14px;
+  background: rgba(20, 24, 29, 0.55);
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.1);
+  font-family: var(--st-sans);
+  font-size: 11px;
+  color: #8894A2;
+}
+
+/* Voice player (Yap style) */
+.voice-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px 5px 5px;
+  border-radius: 20px;
+  background: var(--st-sidebar-bg);
+  max-width: 260px;
+  font-family: var(--st-sans);
+}
+
+.voice-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--st-caret);
+  color: #191D21;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  flex: 0 0 30px;
+}
+
+.voice-wave {
+  flex: 1;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.voice-wave span {
+  flex: 1;
+  border-radius: 2px;
+  background: #5E6B78;
+}
+
+.voice-wave span.done {
+  background: var(--st-caret);
+}
+
+.voice-dur {
+  font-size: 11.5px;
+  color: #AAB5C2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rule bullets under section 1 */
+.rules-strip {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.rule-item {
+  background: var(--card-bg);
+  border: 1px solid var(--card-line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 13px;
+  color: #B4BECB;
+}
+
+.rule-item b {
+  color: #EEF2F7;
+}
+
+/* ---- Desktop Full Mockup (Zero UI Clutter!) ----------------------------- */
+.desktop-window {
+  background: var(--st-background);
+  border: 1px solid #3A424D;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  font-family: var(--st-mono);
+}
+
+.native-menubar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 26px;
+  padding: 0 12px;
+  background: #1D2126;
+  border-bottom: 1px solid #14171A;
+  font-family: var(--st-sans);
+  font-size: 12px;
+  color: #B8C2CE;
+  user-select: none;
+}
+
+.native-menubar span.open-menu {
+  background: var(--st-sidebar-selected);
+  color: #fff;
+  padding: 2px 7px;
+  border-radius: 3px;
+}
+
+.desktop-body {
+  position: relative;
+  display: flex;
+  min-height: 410px;
+}
+
+.desk-sidebar {
+  width: 244px;
+  flex: 0 0 244px;
+  background: var(--st-sidebar-bg);
+  border-right: 1px solid #1A1D21;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+
+.desk-top {
+  display: flex;
+  gap: 6px;
+  margin: 8px 8px 6px;
+}
+
+.desk-ham {
+  width: 30px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--st-sidebar-label);
+  opacity: 0.65;
+}
+
+.desk-plus-main,
+.desk-plus-local {
+  height: 42px;
+  border-radius: 3px;
+  background: var(--st-ui-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.desk-plus-main {
+  flex: 2;
+  box-shadow: inset 0 0 0 1px rgba(249, 174, 88, 0.6);
+}
+
+.desk-plus-local {
+  flex: 1;
+}
+
+.desk-plus-sign {
+  font-size: 16px;
+  color: var(--st-sidebar-heading);
+}
+
+.desk-plus-cap {
+  font-size: 10px;
+  color: var(--st-gutter-fg);
+}
+
+.desk-actions {
+  display: flex;
+  gap: 4px;
+  margin: 0 8px 8px;
+}
+
+.desk-actions span {
+  flex: 1;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--st-ui-bg);
+  color: var(--st-sidebar-label);
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.desk-heading {
+  padding: 6px 12px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--st-gutter-fg);
+}
+
+.desk-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 28px;
+  padding: 0 10px 0 12px;
+  color: var(--st-sidebar-label);
+  font-size: 12.5px;
+}
+
+.desk-row.active {
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex: 0 0 7px;
+}
+
+.desk-row-more {
+  margin-left: auto;
+  color: var(--st-gutter-fg);
+}
+
+.desk-bottom {
+  margin-top: auto;
+  padding: 6px 10px;
+  border-top: 1px solid #1A1D21;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #9AA6B2;
+}
+
+.desk-editor {
+  position: relative;
+  flex: 1;
+  padding: 18px 24px;
+}
+
+.desk-gallery {
+  max-width: 340px;
+  margin-bottom: 14px;
+}
+
+.desk-statusbar {
+  height: 24px;
+  padding: 0 12px;
+  background: var(--st-sidebar-bg);
+  border-top: 1px solid #1A1D21;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 11.5px;
+  color: var(--st-gutter-fg);
+}
+
+/* Floating menu callout showing File menu & right-click on image */
+.menu-pop {
+  position: absolute;
+  background: #252A30;
+  border: 1px solid #3E4752;
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+  font-family: var(--st-sans);
+  font-size: 12.5px;
+  color: #E6EDF5;
+  min-width: 205px;
+}
+
+.menu-pop[hidden] { display: none; }
+
+.menu-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 5px 10px;
+  border-radius: 4px;
+}
+
+.menu-row.hi {
+  background: var(--st-sidebar-selected);
+}
+
+.menu-row.danger {
+  color: var(--st-danger);
+}
+
+.menu-shortcut {
+  color: #8693A2;
+  font-size: 11.5px;
+}
+
+.menu-sep {
+  height: 1px;
+  background: rgba(255, 255, 255, 0.08);
+  margin: 4px 6px;
+}
+
+/* ---- Phone 3-Screen Strip ----------------------------------------------- */
+.phone-mock {
+  position: relative;
+  background: var(--st-background);
+  border: 4px solid #282E36;
+  border-radius: 22px;
+  overflow: hidden;
+  height: 520px;
+  display: flex;
+  flex-direction: column;
+  font-family: var(--st-mono);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+}
+
+.phone-mock.list-bg {
+  background: var(--st-sidebar-bg);
+}
+
+.p-top {
+  height: 24px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--st-sans);
+  font-size: 10.5px;
+  color: #8A96A3;
+}
+
+.p-body {
+  position: relative;
+  flex: 1;
+  padding: 10px 14px;
+  overflow: hidden;
+}
+
+.p-list-body {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* Phone Thumb Button & 4-button Arc */
+.p-fab {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.48);
+  z-index: 5;
+}
+
+.p-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  z-index: 3;
+}
+
+.p-round {
+  position: absolute;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--st-sidebar-selected);
+  color: var(--st-sidebar-heading);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.48);
+  z-index: 5;
+}
+
+.p-round.hi {
+  box-shadow: inset 0 0 0 1.5px var(--st-caret), 0 5px 14px rgba(0, 0, 0, 0.48);
+}
+
+.p-attach-menu {
+  position: absolute;
+  right: 14px;
+  bottom: 74px;
+  z-index: 6;
+  width: 196px;
+  background: #252A30;
+  border: 1px solid #3E4752;
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  font-family: var(--st-sans);
+  font-size: 13.5px;
+}
+
+.p-attach-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 5px;
+  color: #E6EDF5;
+}
+
+.p-attach-item.hi {
+  background: var(--st-sidebar-selected);
+}
+
+/* Phone Note List rows */
+.p-row {
+  padding: 9px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.p-row.active {
+  background: var(--st-sidebar-selected);
+}
+
+.p-row-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--st-sidebar-heading);
+}
+
+.p-row-time {
+  margin-left: auto;
+  font-size: 10.5px;
+  color: var(--st-gutter-fg);
+}
+
+.p-row-prev {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--st-sidebar-label);
+  opacity: 0.72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.p-strip {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.p-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  flex: 0 0 32px;
+}
+
+.p-thumb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.p-stack {
+  display: flex;
+  align-items: center;
+}
+
+.p-stack .p-thumb {
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--st-sidebar-selected);
+}
+
+.p-stack .p-thumb + .p-thumb {
+  margin-left: -21px;
+}
+
+.p-more-count {
+  font-family: var(--st-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #AAB5C2;
+  padding-left: 3px;
+}
+
+.p-search-bar {
+  position: absolute;
+  left: 14px;
+  bottom: 17px;
+  right: 76px;
+  height: 42px;
+  border-radius: 21px;
+  background: var(--st-ui-bg);
+  color: var(--st-sidebar-label);
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.ic {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: 0 0 16px;
+}
+</style>
+</head>
+<body>
+
+<!-- Reusable SVG templates for realistic, unlabelled photo thumbnails -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <g id="img-mountain">
+      <rect width="200" height="200" fill="#23394D"/>
+      <circle cx="152" cy="48" r="18" fill="#F9AE58" opacity="0.88"/>
+      <polygon points="0,200 72,96 150,200" fill="#1B2C3C"/>
+      <polygon points="75,200 155,78 200,200" fill="#14212E"/>
+    </g>
+    <g id="img-receipt">
+      <rect width="200" height="200" fill="#2C323B"/>
+      <rect x="38" y="18" width="124" height="164" rx="4" fill="#E6EAEF"/>
+      <rect x="52" y="36" width="68" height="8" rx="2" fill="#4A5562"/>
+      <rect x="52" y="56" width="96" height="5" rx="2" fill="#8A95A2"/>
+      <rect x="52" y="70" width="84" height="5" rx="2" fill="#8A95A2"/>
+      <rect x="52" y="84" width="92" height="5" rx="2" fill="#8A95A2"/>
+      <rect x="52" y="122" width="96" height="9" rx="2" fill="#303841"/>
+    </g>
+    <g id="img-map">
+      <rect width="200" height="200" fill="#213830"/>
+      <path d="M18,156 Q78,52 122,110 T184,46" fill="none" stroke="#99C794" stroke-width="6" stroke-dasharray="9 6"/>
+      <circle cx="22" cy="154" r="7" fill="#F9AE58"/>
+      <circle cx="182" cy="48" r="7" fill="#EC5F67"/>
+    </g>
+    <g id="img-board">
+      <rect width="200" height="200" fill="#2B313B"/>
+      <rect x="20" y="28" width="160" height="144" rx="6" fill="#F1F4F8"/>
+      <path d="M38,62 H112 M38,88 H152 M38,114 H96" stroke="#303841" stroke-width="5" stroke-linecap="round"/>
+      <rect x="122" y="52" width="42" height="36" rx="3" fill="none" stroke="#EC5F67" stroke-width="4"/>
+    </g>
+  </defs>
+</svg>
+
+<div class="page">
+  <header class="intro">
+    <h1>vrtti Attachments: One Clean UI Design</h1>
+    <p>No extra toolbars, no permanent buttons on desktop, and a clear boundary between attachments and text inside a note.</p>
+  </header>
+
+  <!-- =====================================================================
+       SECTION 1: HOW NOTE + ATTACHMENTS WORK INSIDE A NOTE
+       ===================================================================== -->
+  <section class="block">
+    <h2>1. How a note and its attachments work together</h2>
+    <p class="section-sub">Think of a note like one Signal "Note to Self" entry that you can edit anytime. Most notes have zero attachments and look identical to vrtti today. When a note has attachments, one gallery sits above line 1 inside the same scrollable pane.</p>
+
+    <div class="three-up">
+      <!-- State A: Normal text note -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>A. Normal text note (95% of notes)</strong>
+          Zero attachment UI. No empty drop zone, no toolbar, no paperclip icon.
+        </div>
+        <div class="mini-editor">
+          <div class="mini-scroll">
+            <div class="cm-lines">
+              <div class="cm-row"><span class="cm-num">1</span><span class="cm-txt cm-h1"># Gift ideas</span></div>
+              <div class="cm-row"><span class="cm-num">2</span><span class="cm-txt"></span></div>
+              <div class="cm-row"><span class="cm-num">3</span><span class="cm-txt">- Espresso beans from Karlin</span></div>
+              <div class="cm-row"><span class="cm-num">4</span><span class="cm-txt">- Merino socks</span></div>
+              <div class="cm-row"><span class="cm-num">5</span><span class="cm-txt">- Pocket sketchbook<span class="cm-caret"></span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- State B: Note with 2 photos + text -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>B. Note with attachments + text</strong>
+          Attachments sit at the top. Line 1 of the text editor starts right below them.
+        </div>
+        <div class="mini-editor">
+          <div class="mini-scroll">
+            <div class="note-gallery-tray">
+              <div class="photo-pair">
+                <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+                <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-board"/></svg></div>
+              </div>
+            </div>
+            <div class="cm-lines">
+              <div class="cm-row"><span class="cm-num">1</span><span class="cm-txt cm-h1"># Router warranty</span></div>
+              <div class="cm-row"><span class="cm-num">2</span><span class="cm-txt">Bought Dec 20, 36-month warranty.</span></div>
+              <div class="cm-row"><span class="cm-num">3</span><span class="cm-txt">Serial is on the second photo.<span class="cm-caret"></span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- State C: Photo/voice-only note & scrolling -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>C. Quick photo or voice note (no text needed)</strong>
+          Snap a photo or voice memo and close. Text stays optional below it.
+        </div>
+        <div class="mini-editor">
+          <div class="mini-scroll">
+            <div class="note-gallery-tray">
+              <div class="voice-pill">
+                <span class="voice-btn">▶</span>
+                <span class="voice-wave">
+                  <span class="done" style="height:8px"></span>
+                  <span class="done" style="height:16px"></span>
+                  <span class="done" style="height:12px"></span>
+                  <span class="done" style="height:19px"></span>
+                  <span class="done" style="height:10px"></span>
+                  <span style="height:7px"></span>
+                  <span style="height:15px"></span>
+                  <span style="height:20px"></span>
+                  <span style="height:13px"></span>
+                  <span style="height:9px"></span>
+                  <span style="height:14px"></span>
+                  <span style="height:6px"></span>
+                </span>
+                <span class="voice-dur">0:24</span>
+              </div>
+              <div class="photo-single">
+                <svg viewBox="0 0 200 125" preserveAspectRatio="xMidYMid slice"><use href="#img-mountain"/></svg>
+              </div>
+            </div>
+            <div class="cm-lines">
+              <div class="cm-row"><span class="cm-num">1</span><span class="cm-txt cm-hint"><span class="cm-caret"></span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rules-strip">
+      <div class="rule-item"><b>One scroll container:</b> When you scroll down a long note, the gallery scrolls off the top with the page. It never floats over your text.</div>
+      <div class="rule-item"><b>Safe text edits:</b> <kbd>Ctrl+A</kbd> and <kbd>Backspace</kbd> only touch the text editor. You remove a file from the file itself (right-click or viewer Remove), never by an accidental key press.</div>
+      <div class="rule-item"><b>Always at the top:</b> All files of a note live in that one top gallery (voice memos, then photos/videos, then other files like PDFs), never scattered between paragraphs.</div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       SECTION 2: DESKTOP WITH ZERO UI CLUTTER
+       ===================================================================== -->
+  <section class="block">
+    <h2>2. Desktop: zero permanent UI clutter</h2>
+    <p class="section-sub">Attachments are rare on desktop, so desktop adds <b>no new buttons</b> to the sidebar header, editor corner, sidebar rows, or status bar. You attach by <kbd>Ctrl+V</kbd> paste, file drag-and-drop onto the note, <code>File &gt; Attach File...</code> in the native menu bar, or <code>Attach file...</code> in the note's existing <code>⋯</code> row menu.</p>
+
+    <div class="desktop-window">
+      <div class="native-menubar">
+        <span id="btn-file-menu" style="cursor:pointer;padding:2px 7px;border-radius:3px" title="Click to preview File menu">File</span>
+        <span>Edit</span>
+        <span>View</span>
+        <span>Help</span>
+        <span style="margin-left:auto;font-size:11px;color:#7E8B98">Click "File" or a photo to preview menus</span>
+      </div>
+      <div class="desktop-body">
+        <!-- Unchanged sidebar -->
+        <aside class="desk-sidebar">
+          <div class="desk-top">
+            <span class="desk-ham">☰</span>
+            <div class="desk-plus-main">
+              <span class="desk-plus-sign">+</span>
+              <span class="desk-plus-cap">personal</span>
+            </div>
+            <div class="desk-plus-local">
+              <span class="desk-plus-sign">+</span>
+              <span class="desk-plus-cap">local</span>
+            </div>
+          </div>
+          <div class="desk-actions">
+            <span>search</span>
+            <span>file</span>
+            <span>folder</span>
+          </div>
+          <div class="desk-heading">Open</div>
+          <div class="desk-row active"><span class="dot" style="background:#F9AE58"></span><span>Router warranty</span><span class="desk-row-more">⋯</span></div>
+          <div class="desk-row"><span class="dot" style="background:#F9AE58"></span><span>1 picture</span></div>
+          <div class="desk-row"><span class="dot" style="background:#F9AE58"></span><span>Gift ideas</span></div>
+          <div class="desk-row"><span class="dot" style="background:#6699CC"></span><span>Sprint notes</span></div>
+          <div class="desk-bottom">
+            <span>personal · work</span>
+            <span>⚙</span>
+          </div>
+        </aside>
+
+        <!-- Clean editor pane: just the photos and the text -->
+        <main class="desk-editor">
+          <div class="desk-gallery">
+            <div class="photo-pair" id="desk-photo-pair" style="max-width:320px;cursor:pointer" title="Click or right-click to preview image menu">
+              <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+              <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-board"/></svg></div>
+            </div>
+          </div>
+          <div class="cm-lines">
+            <div class="cm-row"><span class="cm-num">1</span><span class="cm-txt cm-h1"># Router warranty</span></div>
+            <div class="cm-row"><span class="cm-num">2</span><span class="cm-txt"></span></div>
+            <div class="cm-row"><span class="cm-num">3</span><span class="cm-txt">Bought Dec 20 at Alza, 36-month warranty.</span></div>
+            <div class="cm-row"><span class="cm-num">4</span><span class="cm-txt">Plain files sit in 2026-12-20-11-05-router-warranty/ next to the .md file.<span class="cm-caret"></span></span></div>
+          </div>
+
+          <!-- Callout 1: Native File menu dropdown (toggled on click) -->
+          <div class="menu-pop" id="pop-file-menu" hidden style="left:-236px; top:2px">
+            <div class="menu-row"><span>New Note</span><span class="menu-shortcut">Alt+N</span></div>
+            <div class="menu-row"><span>Open File...</span><span class="menu-shortcut">Ctrl+O</span></div>
+            <div class="menu-row"><span>Open Folder...</span><span class="menu-shortcut">Ctrl+Shift+O</span></div>
+            <div class="menu-sep"></div>
+            <div class="menu-row hi"><span>Attach File...</span><span class="menu-shortcut">Ctrl+Shift+A</span></div>
+            <div class="menu-row"><span>Record Voice Memo</span><span class="menu-shortcut"></span></div>
+          </div>
+
+          <!-- Callout 2: Right-click menu on a photo tile (toggled on click/right-click) -->
+          <div class="menu-pop" id="pop-img-menu" hidden style="left:195px; top:86px">
+            <div class="menu-row"><span>Open in default app</span></div>
+            <div class="menu-row"><span>Show in folder</span></div>
+            <div class="menu-row"><span>Copy image</span></div>
+            <div class="menu-row"><span>Save as...</span></div>
+            <div class="menu-sep"></div>
+            <div class="menu-row danger"><span>Remove</span></div>
+          </div>
+        </main>
+      </div>
+
+      <div class="desk-statusbar">
+        <span>desktop-linux</span>
+        <span>Line 4, Column 74 · 22 words</span>
+        <span style="margin-left:auto">100%</span>
+        <span>cs  en</span>
+        <span style="color:#99C794;font-weight:700">✓</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- =====================================================================
+       SECTION 3: PHONE ("NOTE TO SELF" CAPTURE & LIST)
+       ===================================================================== -->
+  <section class="block">
+    <h2>3. Phone: fast "Note to Self" capture and reading</h2>
+    <p class="section-sub">On phone, capturing a photo, screenshot, or voice memo is primary, so <b>Attach</b> sits directly in the round thumb menu (plus Android "Share to vrtti" from your camera or gallery).</p>
+
+    <div class="three-up">
+      <!-- Phone 1: Thumb menu + Attach -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>A. One-thumb capture</strong>
+          Tap the thumb menu, then tap the paperclip (makes a new note from the list, or adds to the open note).
+        </div>
+        <div class="phone-mock">
+          <div class="p-top"><span>09:41</span><span>vrtti</span><span>5G</span></div>
+          <div class="p-body">
+            <div class="cm-lines" style="opacity:0.45">
+              <div class="cm-row"><span class="cm-txt cm-h1"># Router warranty</span></div>
+              <div class="cm-row"><span class="cm-txt">Bought Dec 20 at Alza.</span></div>
+            </div>
+            <div class="p-scrim"></div>
+
+            <!-- Attach menu open clearly above the 4 round buttons -->
+            <div class="p-attach-menu" style="bottom:166px">
+              <div class="p-attach-item hi">Camera</div>
+              <div class="p-attach-item">Photo or video</div>
+              <div class="p-attach-item">Voice memo</div>
+              <div class="p-attach-item">Paste picture</div>
+              <div class="menu-sep"></div>
+              <div class="p-attach-item">File</div>
+            </div>
+
+            <!-- 4 round buttons on 90-degree arc around bottom-right fab -->
+            <div class="p-round" style="right:18px; bottom:112px" title="New note">+</div>
+            <div class="p-round hi" style="right:64px; bottom:98px" title="Attach">
+              <svg class="ic" viewBox="0 0 16 16"><path d="M13.2 7.3l-5.3 5.3a3.2 3.2 0 01-4.5-4.5l5.6-5.6a2.1 2.1 0 013 3L6.6 10.9a1 1 0 01-1.4-1.4l4.8-4.8"/></svg>
+            </div>
+            <div class="p-round" style="right:98px; bottom:64px" title="Note list">☰</div>
+            <div class="p-round" style="right:112px; bottom:18px" title="Settings">⚙</div>
+            <div class="p-fab">✕</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phone 2: Open Note with gallery + text -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>B. Inside the note on phone</strong>
+          Yap gallery at the top, plain text below. Tap a photo for Yap's full-screen viewer (Zoom, Share, Copy, Save, Remove).
+        </div>
+        <div class="phone-mock">
+          <div class="p-top"><span>09:41</span><span>personal</span><span>5G</span></div>
+          <div class="p-body">
+            <div class="note-gallery-tray">
+              <div class="photo-grid-3">
+                <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-mountain"/></svg></div>
+                <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+                <div class="tile"><svg viewBox="0 0 200 200"><use href="#img-map"/></svg></div>
+              </div>
+            </div>
+            <div class="cm-lines" style="font-size:14px">
+              <div class="cm-row"><span class="cm-txt cm-h1"># Weekend cabin</span></div>
+              <div class="cm-row"><span class="cm-txt"></span></div>
+              <div class="cm-row"><span class="cm-txt">Check stove pipe seal before dark.</span></div>
+              <div class="cm-row"><span class="cm-txt">Train leaves at 16:42.<span class="cm-caret"></span></span></div>
+            </div>
+            <div class="p-fab">☰</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Phone 3: Phone Note List -->
+      <div class="demo-col">
+        <div class="col-caption">
+          <strong>C. Phone note list</strong>
+          Only notes with media get the extra strip (first 4 thumbnails, up to 3 stacked behind, plus extra count).
+        </div>
+        <div class="phone-mock list-bg">
+          <div class="p-top"><span>09:41</span><span>notes</span><span>5G</span></div>
+          <div class="p-list-body">
+            <div class="p-row active">
+              <div class="p-row-head"><span class="dot" style="background:#F9AE58"></span><span>Trip photos</span><span class="p-row-time">09:18</span></div>
+              <div class="p-row-prev">Check stove pipe seal before dark</div>
+              <div class="p-strip">
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-mountain"/></svg></div>
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-map"/></svg></div>
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-board"/></svg></div>
+                <div class="p-stack">
+                  <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-mountain"/></svg></div>
+                  <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+                  <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-map"/></svg></div>
+                </div>
+                <span class="p-more-count">+4</span>
+              </div>
+            </div>
+
+            <div class="p-row">
+              <div class="p-row-head"><span class="dot" style="background:#F9AE58"></span><span style="color:#B8C3CF">2 pictures</span><span class="p-row-time">Yesterday</span></div>
+              <div class="p-strip">
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-receipt"/></svg></div>
+                <div class="p-thumb"><svg viewBox="0 0 200 200"><use href="#img-board"/></svg></div>
+              </div>
+            </div>
+
+            <div class="p-row">
+              <div class="p-row-head"><span class="dot" style="background:#F9AE58"></span><span>Gift ideas</span><span class="p-row-time">Dec 14</span></div>
+              <div class="p-row-prev">Espresso beans from Karlin, merino socks</div>
+            </div>
+
+            <div class="p-row">
+              <div class="p-row-head"><span class="dot" style="background:#6699CC"></span><span>Sprint notes</span><span class="p-row-time">Dec 11</span></div>
+              <div class="p-row-prev">Deploy tus endpoint before phone testing</div>
+            </div>
+
+            <div class="p-search-bar">search</div>
+            <div class="p-fab">☰</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+<script>
+const fileBtn = document.getElementById("btn-file-menu");
+const filePop = document.getElementById("pop-file-menu");
+const imgPair = document.getElementById("desk-photo-pair");
+const imgPop = document.getElementById("pop-img-menu");
+
+fileBtn.addEventListener("click", (e) => {
+  e.stopPropagation();
+  imgPop.hidden = true;
+  filePop.hidden = !filePop.hidden;
+  fileBtn.classList.toggle("open-menu", !filePop.hidden);
+});
+
+const toggleImgPop = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  filePop.hidden = true;
+  fileBtn.classList.remove("open-menu");
+  imgPop.hidden = !imgPop.hidden;
+};
+imgPair.addEventListener("click", toggleImgPop);
+imgPair.addEventListener("contextmenu", toggleImgPop);
+
+document.addEventListener("click", () => {
+  filePop.hidden = true;
+  imgPop.hidden = true;
+  fileBtn.classList.remove("open-menu");
+});
+</script>
+</body>
+</html>
