@@ -448,18 +448,63 @@ code {
 }
 
 .desk-row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   height: 28px;
   padding: 0 10px 0 12px;
   color: var(--st-sidebar-label);
   font-size: 12.5px;
 }
 
+.desk-row.has-space::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--space-color, var(--st-caret));
+}
+
 .desk-row.active {
   background: var(--st-sidebar-selected);
   color: var(--st-sidebar-heading);
+}
+
+.desk-row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Dim monochrome attachment mark on desktop sidebar rows (matches .buffer-mark) */
+.desk-attach-mark {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--st-gutter-fg);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.desk-row.active .desk-attach-mark {
+  color: #9AA6B2;
+}
+
+.desk-attach-mark svg {
+  width: 11.5px;
+  height: 11.5px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .dot {
@@ -636,33 +681,60 @@ code {
   box-shadow: inset 0 0 0 1.5px var(--st-caret), 0 5px 14px rgba(0, 0, 0, 0.48);
 }
 
-.p-attach-menu {
+.p-bottom-sheet {
   position: absolute;
-  right: 14px;
-  bottom: 74px;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
   z-index: 6;
-  width: 196px;
   background: #252A30;
-  border: 1px solid #3E4752;
-  border-radius: 8px;
-  padding: 5px;
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  border: 1px solid #3C444E;
+  border-radius: 15px;
+  padding: 9px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.62);
   font-family: var(--st-sans);
-  font-size: 13.5px;
 }
 
-.p-attach-item {
+.p-sheet-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+
+.p-sheet-tile {
+  height: 50px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #2F353D;
+  color: #EEF2F7;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.p-sheet-row {
   display: flex;
   align-items: center;
   gap: 10px;
   height: 38px;
   padding: 0 10px;
-  border-radius: 5px;
+  border-radius: 7px;
   color: #E6EDF5;
+  font-size: 13.5px;
 }
 
-.p-attach-item.hi {
-  background: var(--st-sidebar-selected);
+.p-sheet-row.hi {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.p-sheet-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: #83909D;
 }
 
 /* Phone Note List rows */
@@ -904,17 +976,17 @@ code {
 
     <div class="rules-strip">
       <div class="rule-item"><b>One scroll container:</b> When you scroll down a long note, the gallery scrolls off the top with the page. It never floats over your text.</div>
-      <div class="rule-item"><b>Safe text edits:</b> <kbd>Ctrl+A</kbd> and <kbd>Backspace</kbd> only touch the text editor. You remove a file from the file itself (right-click or viewer Remove), never by an accidental key press.</div>
-      <div class="rule-item"><b>Always at the top:</b> All files of a note live in that one top gallery (voice memos, then photos/videos, then other files like PDFs), never scattered between paragraphs.</div>
+      <div class="rule-item"><b>Paste media anywhere:</b> Pasting an image or media file into an open note (desktop <kbd>Ctrl+V</kbd> or phone long-press <b>Paste</b>) adds it straight to the note's attachments.</div>
+      <div class="rule-item"><b>Safe text edits:</b> <kbd>Ctrl+A</kbd> and <kbd>Backspace</kbd> only touch the text editor. You remove a file from the file itself, never by an accidental key press.</div>
     </div>
   </section>
 
   <!-- =====================================================================
-       SECTION 2: DESKTOP WITH ZERO UI CLUTTER
+       SECTION 2: DESKTOP WITH ZERO TOOLBAR CLUTTER + SUBTLE SIDEBAR MARK
        ===================================================================== -->
   <section class="block">
-    <h2>2. Desktop: zero permanent UI clutter</h2>
-    <p class="section-sub">Attachments are rare on desktop, so desktop adds <b>no new buttons</b> to the sidebar header, editor corner, sidebar rows, or status bar. You attach by <kbd>Ctrl+V</kbd> paste, file drag-and-drop onto the note, <code>File &gt; Attach File...</code> in the native menu bar, or <code>Attach file...</code> in the note's existing <code>⋯</code> row menu.</p>
+    <h2>2. Desktop: zero toolbar clutter, subtle sidebar indicator</h2>
+    <p class="section-sub">Desktop adds <b>no permanent Attach buttons</b> to the sidebar header, editor pane, or status bar. Sidebar rows with attachments show a quiet monochrome paperclip mark (matching vrtti's existing disk and PIN marks). You attach by <kbd>Ctrl+V</kbd> paste, file drag-and-drop onto the note, <code>File &gt; Attach File...</code>, or the note's <code>⋯</code> row menu.</p>
 
     <div class="desktop-window">
       <div class="native-menubar">
@@ -944,10 +1016,25 @@ code {
             <span>folder</span>
           </div>
           <div class="desk-heading">Open</div>
-          <div class="desk-row active"><span class="dot" style="background:#F9AE58"></span><span>Router warranty</span><span class="desk-row-more">⋯</span></div>
-          <div class="desk-row"><span class="dot" style="background:#F9AE58"></span><span>1 picture</span></div>
-          <div class="desk-row"><span class="dot" style="background:#F9AE58"></span><span>Gift ideas</span></div>
-          <div class="desk-row"><span class="dot" style="background:#6699CC"></span><span>Sprint notes</span></div>
+          <div class="desk-row has-space active" style="--space-color:#F9AE58">
+            <span class="desk-row-title">Router warranty</span>
+            <span class="desk-attach-mark" title="2 attachments">
+              <svg viewBox="0 0 16 16"><path d="M13.2 7.3l-5.3 5.3a3.2 3.2 0 01-4.5-4.5l5.6-5.6a2.1 2.1 0 013 3L6.6 10.9a1 1 0 01-1.4-1.4l4.8-4.8"/></svg>2
+            </span>
+            <span class="desk-row-more">⋯</span>
+          </div>
+          <div class="desk-row has-space" style="--space-color:#F9AE58">
+            <span class="desk-row-title" style="color:#9DA9B5">1 picture</span>
+            <span class="desk-attach-mark" title="1 attachment">
+              <svg viewBox="0 0 16 16"><path d="M13.2 7.3l-5.3 5.3a3.2 3.2 0 01-4.5-4.5l5.6-5.6a2.1 2.1 0 013 3L6.6 10.9a1 1 0 01-1.4-1.4l4.8-4.8"/></svg>1
+            </span>
+          </div>
+          <div class="desk-row has-space" style="--space-color:#F9AE58">
+            <span class="desk-row-title">Gift ideas</span>
+          </div>
+          <div class="desk-row has-space" style="--space-color:#6699CC">
+            <span class="desk-row-title">Sprint notes</span>
+          </div>
           <div class="desk-bottom">
             <span>personal · work</span>
             <span>⚙</span>
@@ -1009,11 +1096,11 @@ code {
     <p class="section-sub">On phone, capturing a photo, screenshot, or voice memo is primary, so <b>Attach</b> sits directly in the round thumb menu (plus Android "Share to vrtti" from your camera or gallery).</p>
 
     <div class="three-up">
-      <!-- Phone 1: Thumb menu + Attach -->
+      <!-- Phone 1: Thumb bottom sheet -->
       <div class="demo-col">
         <div class="col-caption">
-          <strong>A. One-thumb capture</strong>
-          Tap the thumb menu, then tap the paperclip (makes a new note from the list, or adds to the open note).
+          <strong>A. Thumb-zone bottom sheet</strong>
+          Tap Attach in the round thumb menu (or long-press Paste directly in the note) to add media with one thumb.
         </div>
         <div class="phone-mock">
           <div class="p-top"><span>09:41</span><span>vrtti</span><span>5G</span></div>
@@ -1024,24 +1111,34 @@ code {
             </div>
             <div class="p-scrim"></div>
 
-            <!-- Attach menu open clearly above the 4 round buttons -->
-            <div class="p-attach-menu" style="bottom:166px">
-              <div class="p-attach-item hi">Camera</div>
-              <div class="p-attach-item">Photo or video</div>
-              <div class="p-attach-item">Voice memo</div>
-              <div class="p-attach-item">Paste picture</div>
-              <div class="menu-sep"></div>
-              <div class="p-attach-item">File</div>
+            <!-- Thumb-zone Bottom Sheet -->
+            <div class="p-bottom-sheet">
+              <div class="p-sheet-grid">
+                <div class="p-sheet-tile">
+                  <svg class="ic" viewBox="0 0 16 16"><path d="M2 5.2h2.2l1.1-1.6h5.4l1.1 1.6H14v7.6H2z"/><circle cx="8" cy="9" r="2.3"/></svg>
+                  <span>Camera</span>
+                </div>
+                <div class="p-sheet-tile">
+                  <svg class="ic" viewBox="0 0 16 16"><rect x="2" y="2.8" width="12" height="10.4" rx="1.4"/><circle cx="5.4" cy="6.1" r="1.1"/><path d="M2.4 11.6l3.4-3.2 2.5 2.3 2.1-1.9 3.2 2.8"/></svg>
+                  <span>Photos</span>
+                </div>
+              </div>
+              <div class="p-sheet-row">
+                <svg class="ic" viewBox="0 0 16 16"><rect x="5.8" y="2" width="4.4" height="7.2" rx="2.2"/><path d="M3.6 7.4a4.4 4.4 0 008.8 0M8 11.8v2.4"/></svg>
+                <span>Voice memo</span>
+                <span class="p-sheet-hint">up to 5 min</span>
+              </div>
+              <div class="p-sheet-row hi">
+                <svg class="ic" viewBox="0 0 16 16"><rect x="4" y="3.2" width="8" height="10.8" rx="1.2"/><path d="M6 2h4v2.2H6z"/></svg>
+                <span>Paste media</span>
+                <span class="p-sheet-hint">clipboard</span>
+              </div>
+              <div class="p-sheet-row">
+                <svg class="ic" viewBox="0 0 16 16"><path d="M3.8 1.8h5.4l3 3v9.4H3.8z"/><path d="M9.2 1.8v3h3"/></svg>
+                <span>File</span>
+                <span class="p-sheet-hint">PDF, ZIP, any</span>
+              </div>
             </div>
-
-            <!-- 4 round buttons on 90-degree arc around bottom-right fab -->
-            <div class="p-round" style="right:18px; bottom:112px" title="New note">+</div>
-            <div class="p-round hi" style="right:64px; bottom:98px" title="Attach">
-              <svg class="ic" viewBox="0 0 16 16"><path d="M13.2 7.3l-5.3 5.3a3.2 3.2 0 01-4.5-4.5l5.6-5.6a2.1 2.1 0 013 3L6.6 10.9a1 1 0 01-1.4-1.4l4.8-4.8"/></svg>
-            </div>
-            <div class="p-round" style="right:98px; bottom:64px" title="Note list">☰</div>
-            <div class="p-round" style="right:112px; bottom:18px" title="Settings">⚙</div>
-            <div class="p-fab">✕</div>
           </div>
         </div>
       </div>
